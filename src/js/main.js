@@ -849,6 +849,7 @@ function renderMap() {
   if (mapEraBase !== S.era || !ERAS[mapEra]) { mapEra = S.era; mapEraBase = S.era; }
   $('#scr-map').innerHTML = `<div class="pad"><div class="screen-head" id="map-head">${mapHeadHTML()}</div></div>
   <div class="${mapWrapClass()}" id="map-wrap"><div class="map-layer">${mapSVG(mapEra)}</div><div id="map-ui">${mapUiHTML()}</div></div>
+  <div class="pad map-attack-slot" id="map-attack">${mapAttackHTML()}</div>
   <div class="pad stack" id="map-below">${mapBelowHTML()}</div>`;
   setupMapGestures();
 }
@@ -872,6 +873,23 @@ function mapUiHTML() {
     <button type="button" class="zb-btn" data-action="lvl-out" aria-label="${esc(t('zoom_out_lvl'))}" ${mapEra === ERAS.length - 1 && !zoomed ? 'disabled' : ''}>${ico('minus')}</button>
   </div>`;
 }
+// Angrepslinja rett under kartet: fienden du har valgt i kapittelet og «Angrip!». Den står fast nederst på skjermen
+// til du ruller forbi den, så du kan angripe fra kartet uten å lete etter knappen lenger nede (kartet ruller ikke siden).
+function mapAttackHTML() {
+  if (levelKind(mapEra) !== 'now' || S.finished) return '';
+  const r = E.chosenTarget(S);
+  if (!r) return '';
+  const ch = E.winChance(E.battlePower(S, r), E.battleDef(S, r));
+  return `<div class="map-attack">
+    <button type="button" class="ma-info" data-action="map-details" data-id="${r.id}" aria-label="${esc(t('map_details', { r: L(r.name) }))}">
+      <span class="ma-art">${enemyArtFor(r)}</span>
+      <span class="ma-txt"><span class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</span>
+        <span class="ma-row"><span class="ma-name">${esc(L(r.name))}</span><span class="ma-ch ${chanceClass(ch)}">${pct(ch)}</span></span></span>
+    </button>
+    <button type="button" class="btn btn-attack" data-action="attack" data-id="${r.id}" ${ch <= 0 ? 'disabled' : ''}>${ico('swords')} ${t('attack')}</button>
+  </div>`;
+}
+const refreshMapAttack = () => { const el = $('#map-attack'); if (el) el.innerHTML = mapAttackHTML(); };
 function mapBelowHTML() {
   const kind = levelKind(mapEra);
   const tip = kind === 'now' && S.tut >= 5 && !S.flags.mapZoom ? `<p class="map-tip">${ico('info')} <span>${t('map_zoom_tip')}</span></p>` : '';
@@ -894,6 +912,7 @@ function updateMapChrome() {
   const head = $('#map-head'); if (head) head.innerHTML = mapHeadHTML();
   const ui = $('#map-ui'); if (ui) ui.innerHTML = mapUiHTML();
   const below = $('#map-below'); if (below) below.innerHTML = mapBelowHTML();
+  refreshMapAttack();
 }
 
 function geoMapSVG(i) {
@@ -1044,6 +1063,7 @@ function selectRegion(id) {
   if (era.space && !levelBusy) { const l = $('#map-wrap .map-layer'); if (l) { l.innerHTML = spaceMapSVG(mapEra); setupMapGestures(); } }
   const sh = $('#region-sheet');
   if (sh) sh.innerHTML = sheetHTML();
+  refreshMapAttack();
   $$('#region-list .region-row').forEach((b) => b.classList.toggle('sel', b.dataset.id === id));
   if (!era.space) zoomToRegion(id);
   sfx.click();
@@ -3403,7 +3423,7 @@ function updateTutorial() {
   if (S.tut === 0) { text = say('tut0', 'tut0'); target = tab === 'base' ? $('#hq') : $('#tab-base'); }
   else if (S.tut === 1) { text = say('tut1', 'tut1'); target = tab === 'build' ? $('[data-action="buy"][data-id="corn"]') : $('#tab-build'); }
   else if (S.tut === 2) { text = say('tut2', 'tut2'); target = tab === 'army' ? $('[data-action="buy"][data-id="militia"]') : $('#tab-army'); }
-  else if (S.tut === 3) { text = say('tut3', 'tut3'); target = tab === 'map' ? $('#region-sheet [data-action="attack"]') : $('#tab-map'); }
+  else if (S.tut === 3) { text = say('tut3', 'tut3'); target = tab === 'map' ? $('#map-attack [data-action="attack"]') || $('#region-sheet [data-action="attack"]') : $('#tab-map'); }
   else if (S.tut === 4) {
     text = say('tut4', 'tut4');
     if (!coachTimer) coachTimer = setTimeout(() => { S.tut = 5; coachTimer = 0; persist(); updateTutorial(); }, 7000);
@@ -3488,6 +3508,14 @@ function onAction(e) {
     }
     case 'attack': openDeploy(btn.dataset.id); break;
     case 'select': selectRegion(btn.dataset.id); break;
+    case 'map-details': {
+      // trykk på fienden i angrepslinja: vis områdearket med terreng, korridorer og taktikk
+      const id = btn.dataset.id;
+      if (selected !== id) selectRegion(id); else sfx.click();
+      const sh = $('#region-sheet');
+      if (sh) sh.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      break;
+    }
     case 'lvl-in': goLevel(mapEra - 1); break;
     case 'lvl-out': {
       // først helt ut på dette kartet, så videre til neste kapittel

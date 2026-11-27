@@ -19,7 +19,8 @@ tegneseriestil, og lydene lages direkte i nettleseren – det er ingen bilde- el
    skip.
 4. **Velg fiende**: du bestemmer selv hvem du kriger mot – alle fiendene i kapittelet du er i, i den rekkefølgen du
    vil. Trykk **Bytt fiende** på kortet «Neste mål» på Base for en liste med vinnersjanse, forsvar, terreng og belønning,
-   eller trykk på et område på kartet (eller **Bytt fiende** i områdearket). Du kan bytte så mange ganger du vil. **Kart**: velg et område, velg taktikk og trykk **Angrip!** Vinnersjansen vises i prosent og gjelder for en
+   eller trykk på et område på kartet (eller **Bytt fiende** i områdearket). Du kan bytte så mange ganger du vil. **Kart**: trykk på et område, så havner det i angrepslinja rett under kartet –
+   trykk **Angrip!** der (linja står fast nederst på skjermen), eller trykk på fienden i linja for terreng og taktikk. Vinnersjansen vises i prosent og gjelder for en
    automatisk plassering der du ikke gjør noe i kampen. Først med 1,8 ganger så stor hær som forsvaret er seieren
    sikker. Taper du, blir fienden svekket – men svekkelsen bygges opp igjen over tid, og ingen fiende kan svekkes under
    40 %.
