@@ -13,6 +13,10 @@ import { MAPS } from './mapdata.js';
 import * as A from './art.js';
 import { t, L, fmt, money, duration, setLang, getLang } from './i18n.js';
 import { sfx, unlockAudio, setSound, buzz, audioState, audioLevel } from './audio.js';
+import { bossOf, bossName } from './bosses.js';
+import { bossArt, throwArt } from './bossart.js';
+import { sceneFor, sceneHTML, weatherFor, propArt } from './scenery.js';
+import { createField } from './battlefx.js';
 
 const SAVE_KEY = 'totw-ohio-save-v1';
 const MODES = [1, 10, 100, 'max'];
@@ -82,20 +86,20 @@ const pct = (c) => Math.round(c * 100) + '%';
 const buyMode = () => (MODES.includes(S.settings.buyMode) ? S.settings.buyMode : 1);
 function itemArt(it) { return BUILDINGS.includes(it) ? A.buildingArt(it.id) : A.unitArt(it.id, 'me'); }
 
-function enemyArtFor(r, i = 0) {
-  const era = r.era;
-  const kind = r.enemy;
-  if (kind === 'army') {
-    const us = UNITS.filter((u) => u.era === era);
-    return A.unitArt(us[i % us.length].id, 'foe');
-  }
-  const alienSkins = ['#7be07b', '#ff9ed2', '#8fd3ff', '#ffd23f', '#b38cff'];
-  if (kind === 'alien') return A.enemyArt('alien', alienSkins[(i + r.id.length) % alienSkins.length]);
-  if (kind === 'ufo') return i % 3 === 2 ? A.enemyArt('alien', alienSkins[i % 5]) : A.enemyArt('ufo', ['#ff5dd6', '#56e0ff', '#ffd23f'][i % 3]);
-  if (kind === 'boss') return i === 0 ? A.enemyArt('boss', '#b38cff') : i % 2 ? A.enemyArt('ufo', '#ff5dd6') : A.enemyArt('alien', alienSkins[i % 5]);
-  if (kind === 'penguin') return A.enemyArt('penguin', i === 0 ? 'boss' : '');
-  return A.enemyArt(kind) || A.unitArt('soldier', 'foe');
+const ALIEN_COLORS = ['#7be07b', '#ff9ed2', '#8fd3ff', '#ffd23f', '#b38cff'];
+const UFO_COLORS = ['#ff5dd6', '#56e0ff', '#ffd23f'];
+// Bildet av fienden på kort og kart: sjefen hvis området har en, ellers en av soldatene
+function enemyArtFor(r) {
+  const boss = bossOf(r.id);
+  if (boss) return bossArt(boss.id);
+  if (r.enemy === 'army') return A.unitArt(UNITS.find((u) => u.era === r.era).id, 'foe');
+  if (r.enemy === 'alien') return A.enemyArt('alien', ALIEN_COLORS[r.id.length % ALIEN_COLORS.length]);
+  if (r.enemy === 'ufo') return A.enemyArt('ufo', UFO_COLORS[0]);
+  return A.enemyArt(r.enemy) || A.unitArt('soldier', 'foe');
 }
+
+// Merke som viser at området har en sjef (siste kamp i hvert kapittel)
+const bossChip = (r) => { const b = bossOf(r.id); return b ? `<span class="boss-chip">${ico('crown')} ${t('boss_here', { b: esc(L(bossName(b, S.general))) })}</span>` : ''; };
 
 // ---------------- skall og tema ----------------
 function buildShell() {
@@ -447,7 +451,7 @@ function targetCardHTML() {
   const P = E.battlePower(S, r), D = E.battleDef(S, r), ch = E.winChance(P, D);
   const fill = Math.min(100, (P / (D * E.SAFE_RATIO)) * 100);
   return `<div class="tc-head"><div class="tc-art">${enemyArtFor(r)}</div>
-    <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3>${esc(L(r.name))}</h3><p class="flavor">${esc(L(r.flavor))}</p>
+    <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p>
     ${S.tut >= 5 && E.eraProgress(S).total - E.eraProgress(S).done > 1 ? `<button type="button" class="link-btn pick-enemy" data-action="pick-target">${ico('swords')} ${t('switch_enemy')}</button>` : ''}</div></div>
     <div class="vs-row"><span class="vs-me">${ico('swords')}<b>${fmt(P)}</b></span><span class="vs-mid">${t('vs')}</span><span class="vs-foe"><b>${fmt(D)}</b>${ico('skull')}</span></div>
     <div class="meter"><div class="meter-fill ${chanceClass(ch)}" style="width:${fill}%"></div><span>${pct(ch)} ${t('win_chance')}</span></div>
@@ -847,7 +851,7 @@ function mapToggle() {
 function renderMap() {
   if (mapView === 'tree') { renderTree(); return; }
   if (mapEraBase !== S.era || !ERAS[mapEra]) { mapEra = S.era; mapEraBase = S.era; }
-  $('#scr-map').innerHTML = `<div class="pad"><div class="screen-head" id="map-head">${mapHeadHTML()}</div></div>
+  $('#scr-map').innerHTML = `<div class="pad"><div class="screen-head compact" id="map-head">${mapHeadHTML()}</div></div>
   <div class="${mapWrapClass()}" id="map-wrap"><div class="map-layer">${mapSVG(mapEra)}</div><div id="map-ui">${mapUiHTML()}</div></div>
   <div class="pad map-attack-slot" id="map-attack">${mapAttackHTML()}</div>
   <div class="pad stack" id="map-below">${mapBelowHTML()}</div>`;
@@ -883,7 +887,7 @@ function mapAttackHTML() {
   return `<div class="map-attack">
     <button type="button" class="ma-info" data-action="map-details" data-id="${r.id}" aria-label="${esc(t('map_details', { r: L(r.name) }))}">
       <span class="ma-art">${enemyArtFor(r)}</span>
-      <span class="ma-txt"><span class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</span>
+      <span class="ma-txt"><span class="eyebrow">${bossOf(r.id) ? ico('crown') + t('boss_fight') : S.target === r.id ? t('chosen_enemy') : t('next_target')}</span>
         <span class="ma-row"><span class="ma-name">${esc(L(r.name))}</span><span class="ma-ch ${chanceClass(ch)}">${pct(ch)}</span></span></span>
     </button>
     <button type="button" class="btn btn-attack" data-action="attack" data-id="${r.id}" ${ch <= 0 ? 'disabled' : ''}>${ico('swords')} ${t('attack')}</button>
@@ -940,7 +944,7 @@ function geoMapSVG(i) {
     const [x, y] = g.l;
     const name = isHome ? (i === 0 ? S.name : '') : L(r.name);
     if (o) labels += `<g class="pin" transform="translate(${x} ${y - (big && name ? 26 : 0)})">${A.burgee(-6, -20, 1.25)}<path d="M-6 -20v26" stroke="#2b2350" stroke-width="3"/></g>`;
-    else if (!isHome) labels += `<g class="pin" transform="translate(${x} ${y - (big ? 30 : 0)})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 17)}</g>`;
+    else if (!isHome) labels += `<g class="pin" transform="translate(${x} ${y - (big ? 30 : 0)})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 17, bossOf(r.id))}</g>`;
     if (big && name) labels += `<text x="${x}" y="${y + 12}" text-anchor="middle" class="map-label">${esc(name)}</text>`;
   }
   return `<svg class="map" id="map-svg" viewBox="${v.join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L(era.title))}">
@@ -951,11 +955,12 @@ function geoMapSVG(i) {
   </svg>`;
 }
 
-function pinInner(ch, r) {
+function pinInner(ch, r, boss = null) {
   const inner = ch >= 1 ? `<path d="M-7 0l5 5 9-10" fill="none" stroke="#2b2350" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
     : ch > 0 ? `<text y="6.5" text-anchor="middle" class="pin-txt">${Math.round(ch * 100)}</text>`
     : `<rect x="-6.5" y="-2" width="13" height="10" rx="2" fill="#2b2350"/><path d="M-4 -2v-3a4 4 0 0 1 8 0v3" fill="none" stroke="#2b2350" stroke-width="2.6"/>`;
-  return `<circle r="${r}" class="${chanceClass(ch)}"/>${inner}`;
+  const crown = boss ? `<path class="pin-crown" d="M-13 ${-r + 1}l-4 -16 9.5 7 7.5 -12 7.5 12 9.5 -7 -4 16z" fill="#ffd23f" stroke="#2b2350" stroke-width="3" stroke-linejoin="round"/>` : '';
+  return `${crown}<circle r="${r}" class="${chanceClass(ch)}"/>${inner}`;
 }
 function seeded(n) { let x = Math.sin(n * 9301 + 49297) * 233280; return x - Math.floor(x); }
 function spaceMapSVG(i) {
@@ -980,7 +985,7 @@ function spaceMapSVG(i) {
   let nodes = node(home.pos, home.size, home.planet, `${homeOwn ? 'own' : ''}${selected === era.home ? ' sel' : ''}`, era.home, L(home.name), homeOwn ? flag(home.size) : '');
   for (const r of regs) {
     const own = kind === 'past' || S.conquered[r.id];
-    const sub = own ? flag(r.size) : `<g class="pin" transform="translate(${r.size * 0.5} ${-r.size * 0.45})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 19)}</g>`;
+    const sub = own ? flag(r.size) : `<g class="pin" transform="translate(${r.size * 0.5} ${-r.size * 0.45})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 19, bossOf(r.id))}</g>`;
     nodes += node(r.pos, r.size, r.planet, (own ? 'own ' : '') + (selected === r.id ? 'sel' : ''), r.id, L(r.name), sub);
   }
   return `<svg class="map space-map" id="map-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L(era.title))}">
@@ -1006,18 +1011,18 @@ function sheetHTML() {
   const r = REGION_BY_ID[id];
   const inc = money(r.income * pm());
   if (kind === 'past' || S.conquered[id]) {
-    return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><div class="eyebrow">${ico('check')} ${t('conquered')}${S.stars[r.id] ? ' ' + starRow(S.stars[r.id], 'sheet-stars') : ''}</div><h3>${esc(L(r.name))}</h3><p class="flavor">${esc(L(r.flavor))}</p></div></div>
+    return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><div class="eyebrow">${ico('check')} ${t('conquered')}${S.stars[r.id] ? ' ' + starRow(S.stars[r.id], 'sheet-stars') : ''}</div><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p></div></div>
     <div class="reward-row">${ico('coin')} +${inc}/s</div>`;
   }
   if (kind === 'future') {
-    return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><div class="eyebrow">${ico('lock')} ${t('region_locked', { n: mapEra + 1 })}</div><h3>${esc(L(r.name))}</h3><p class="flavor">${esc(L(r.flavor))}</p></div></div>
+    return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><div class="eyebrow">${ico('lock')} ${t('region_locked', { n: mapEra + 1 })}</div><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p></div></div>
     <div class="locked-stats"><span class="vs-foe">${ico('skull')}<b>${fmt(E.regionDef(S, r))}</b></span><span class="reward-row">${t('reward')}: ${ico('coin')} +${inc}/s</span></div>
     ${terrainHTML(r)}
     ${lanesPreviewHTML(r)}`;
   }
   const P = E.battlePower(S, r), D = E.battleDef(S, r), ch = E.winChance(P, D);
   const left = E.eraProgress(S).total - E.eraProgress(S).done;
-  return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><h3>${esc(L(r.name))}</h3><p class="flavor">${esc(L(r.flavor))}</p>
+  return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p>
     ${left > 1 ? `<button type="button" class="link-btn pick-enemy" data-action="pick-target">${ico('swords')} ${t('switch_enemy')}</button>` : ''}</div></div>
     <div class="vs-row"><span class="vs-me">${ico('swords')}<b>${fmt(P)}</b></span><span class="vs-mid">${t('vs')}</span><span class="vs-foe"><b>${fmt(D)}</b>${ico('skull')}${S.damage[id] ? `<em>${t('weakened')}</em>` : ''}</span></div>
     <div class="meter"><div class="meter-fill ${chanceClass(ch)}" style="width:${ch * 100}%"></div><span>${pct(ch)} ${t('win_chance')} · ${chanceLabel(ch)}</span></div>
@@ -1048,7 +1053,7 @@ function regionListHTML() {
       : `<span class="rdef">${ico('skull')}${fmt(E.regionDef(S, r))}</span>${locked ? `<span class="rlock">${ico('lock')}</span>` : `<span class="rchance ${chanceClass(ch)}">${pct(ch)}</span>`}`;
     return `<button type="button" class="region-row${done ? ' done' : ''}${locked ? ' locked' : ''}${selected === r.id ? ' sel' : ''}" data-action="select" data-id="${r.id}">
       <span class="swatch" style="background:${done ? 'var(--own)' : r.color}"></span>
-      <span class="rname">${esc(L(r.name))}</span>${tail}
+      <span class="rname">${bossOf(r.id) ? ico('crown') : ''}${esc(L(r.name))}</span>${tail}
     </button>`;
   }).join('');
 }
@@ -1393,9 +1398,11 @@ function renderDeploy() {
   const selG = dep.sel ? free.find((g) => g.unit === dep.sel) : null;
   if (dep.sel && !selG) dep.sel = null;
   const tid = E.tacticId(S);
-  const sc = el.closest('.modal')?.scrollTop || 0;
+  const sc = $('.deploy-body', el)?.scrollTop || 0;
+  const over = E.overmatch(ev.P, ev.D, ev.chance);
   el.innerHTML = `<div class="modal-head"><h2 class="h2">${t('deploy_title')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
-    <div class="deploy-sub"><b>${esc(L(r.name))}</b>${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="deploy-rule">${t('deploy_rule')}</span></div>
+    <div class="deploy-body">
+    <div class="deploy-sub"><b>${esc(L(r.name))}</b>${bossChip(r)}${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="deploy-rule">${t('deploy_rule')}</span></div>
     <div class="deploy-field">${ev.lanes.map((ln, l) => {
       if (!ln.share) return `<div class="dlane empty" data-lane="${l}"><div class="dlane-name">${t(LANE_KEYS[l])}</div><div class="dlane-emptytxt">${t('lane_empty')}</div></div>`;
       const LT = LANE_TYPES[ln.type];
@@ -1417,15 +1424,17 @@ function renderDeploy() {
     <div class="deploy-tray-head"><b>${t('your_troops')}</b><span>${free.length ? t('tray_hint') : t('all_placed')}</span></div>
     ${takeRowHTML(selG)}
     <div class="deploy-tray">${free.map((g) => squadChip(g)).join('')}</div>
-    <div class="deploy-actions">
-      <button type="button" class="btn btn-soft" data-dep="auto">${ico('star')} ${t('auto_deploy')}</button>
+    ${lastPlan || ev.placed ? `<div class="deploy-actions">
       ${lastPlan ? `<button type="button" class="btn btn-soft" data-dep="last">${t('last_plan')}</button>` : ''}
-      <button type="button" class="btn btn-soft" data-dep="clear">${t('clear')}</button>
+      ${ev.placed ? `<button type="button" class="btn btn-soft" data-dep="clear">${t('clear')}</button>` : ''}
+    </div>` : ''}
+    <p class="small deploy-note">${t('home_note')}</p>
     </div>
-    <button type="button" class="btn btn-attack big" data-dep="go" ${ev.placed ? '' : 'disabled'}>${ico('swords')} ${t('to_battle')}</button>
-    <p class="small deploy-note">${t('home_note')}</p>`;
-  const md = el.closest('.modal');
-  if (md) md.scrollTop = sc;
+    <div class="deploy-go">${over >= 1.25 ? `<p class="over-note">${ico('boost')} ${t('overmatch_hint', { n: fmt(Math.round(over * 10) / 10) })}</p>` : ''}
+      <div class="dg-row"><button type="button" class="btn ${ev.placed ? 'btn-soft' : 'btn-gold'}" data-dep="auto">${ico('star')} ${t('auto_deploy')}</button>
+      <button type="button" class="btn btn-attack big" data-dep="go" ${ev.placed ? '' : 'disabled'}>${ico('swords')} ${t('to_battle')}</button></div></div>`;
+  const body = $('.deploy-body', el);
+  if (body) body.scrollTop = sc;
 }
 // Sender take deler av en enhetstype fra «Dine tropper» til korridoren l (alle hvis take mangler)
 function placeGroup(unit, l, take = Infinity) {
@@ -1531,11 +1540,14 @@ function wireDeploy(m) {
   });
 }
 
-// Interaktiv kamp: hæren din har liv som tappes av fiendens ild. Fienden varsler spesialangrep –
-// kanonsalve (stopp den med Skjold) og stormangrep (trykk på kapteinen tre ganger). Treff på rad gir kombo.
-// Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap og flere stjerner.
-const PRE_MS = 750;
+// Interaktiv kamp: hæren din har liv som tappes av fiendens ild. Fienden varsler spesialangrep – kanonsalve
+// (stopp den med Skjold) og stormangrep (trykk på kapteinen tre ganger) – og sjefene kaster ting (trykk dem vekk).
+// Treff på rad gir kombo. Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap
+// og flere stjerner. Reglene står i engine.js. Troppene, skuddene og eksplosjonene tegnes av battlefx.js.
+const PRE_MS = 1000;
+const BOSS_PRE_MS = 3000;
 const TAP_DMG = 0.022;
+const THROW_DMG = 0.014;
 const ARTY_DMG = 0.05;
 const AIR_DMG = 0.25;
 const SHIELD_MS = 1300;
@@ -1543,6 +1555,7 @@ const SHIELD_CD = 4200;
 const COUNTER_DMG = 0.04;
 const COMBO_MAX = 1.75;
 const ABILITY_DMG = { bribe: 0.2, nuts: 0.1, laser: 0.22 };
+const TARGET_PX = 70; // trykkflaten rundt et mål
 const starRow = (n, cls = '') => `<span class="stars-row ${cls}">${[1, 2, 3].map((i) => `<span class="st ${i <= n ? 'on' : ''}">${ico('star')}</span>`).join('')}</span>`;
 function startBattle(id, plan = null) {
   const r = REGION_BY_ID[id];
@@ -1555,116 +1568,141 @@ function startBattle(id, plan = null) {
 
 // Hva slags skudd hver troppetype sender over slagmarken (lyden kommer fra sfx.gun)
 const SHOT = { militia: 'bullet', hunter: 'bullet', truck: 'bullet', soldier: 'bullet', heli: 'bullet', tank: 'shell', ship: 'shell', mech: 'shell', megamech: 'shell', jet: 'missile', rocket: 'missile', carrier: 'missile', drone: 'laser', spacemarine: 'laser', spacefighter: 'laser', laser: 'laser', ohiostar: 'laser' };
+const UNIT_SIZE = { carrier: 1.45, megamech: 1.4, ohiostar: 1.4, laser: 1.28, mech: 1.3 };
+const topUnit = (cls, era) => UNITS.filter((u) => u.cls === cls && u.era <= era).pop();
+// Fiendene i en korridor: soldater (eller dyr og romvesener) foran, og kjøretøy, fly eller et festningsverk
+// etter hva korridoren er forsvart med – så man kan se hva man møter
+function laneFoes(r, type, l, few) {
+  const unit = (u) => ({ id: u.id, svg: A.unitArt(u.id, 'foe'), cls: u.cls, shot: SHOT[u.id], size: UNIT_SIZE[u.id] });
+  const space = r.era >= 5;
+  const grunt = (i) => {
+    if (r.enemy === 'army') return unit(r.era === 0 && i % 2 === 0 ? UNIT_BY_ID.militia : topUnit('inf', r.era));
+    if (space || r.enemy === 'alien') return { id: 'alien', svg: A.enemyArt('alien', ALIEN_COLORS[(i + r.id.length) % ALIEN_COLORS.length]), cls: 'inf', shot: 'laser', alien: true };
+    return { id: r.enemy, svg: A.enemyArt(r.enemy), cls: 'inf', shot: 'bullet', size: 1.1 };
+  };
+  const ufo = (i) => ({ id: 'ufo', svg: A.enemyArt('ufo', UFO_COLORS[i % UFO_COLORS.length]), cls: 'air', shot: 'laser', alien: true });
+  const veh = space ? { ...unit(UNIT_BY_ID.laser), alien: true } : unit(topUnit('veh', r.era));
+  const air = space ? ufo(l) : topUnit('air', r.era) ? unit(topUnit('air', r.era)) : veh;
+  const prop = (k, shot) => ({ id: k, svg: propArt(k, space), cls: 'prop', shot, show: 1 });
+  const n = (k, show) => ({ ...k, show: few ? Math.min(show, 2) : show });
+  switch (type) {
+    case 'tank': return [n(veh, 2), n(grunt(l), 3)];
+    case 'air': return [n(air, 3), n(grunt(l), 2)];
+    case 'bunker': return [prop('bunker', 'bullet'), n(grunt(l), 4)];
+    case 'aa': return [prop('aa', 'flak'), n(grunt(l), 4)];
+    case 'coast': return [prop('coast', 'shell'), ...(topUnit('sea', r.era) ? [n(unit(topUnit('sea', r.era)), 1)] : []), n(grunt(l), 3)];
+    // nabobygda Lima har en veldig sint gås
+    default: return r.id === 'lima' ? [n(grunt(0), 4), n(grunt(1), 2), { id: 'goose', svg: A.enemyArt('goose'), cls: 'inf', shot: 'bullet', show: 1 }] : [n(grunt(l), 4), n(grunt(l + 1), 2)];
+  }
+}
+// Utviklermodus og tester: en passe blandet hær med power × styrken området krever
+function devArmy(id, power) {
+  const r = REGION_BY_ID[id];
+  if (!r) return 'ukjent område: ' + id;
+  delete S.conquered[id];
+  S.units = {};
+  const pool = ['inf', 'veh', 'air', 'sea'].map((cls) => topUnit(cls, r.era)).filter(Boolean);
+  const ratio = () => { const q = E.prepareBattle(S, id); return q ? q.P / q.D : 0; };
+  // én troppetype om gangen i små steg, så milepælene (som dobler styrken) ikke skyter over målet
+  for (let i = 0; i < 900 && ratio() < power; i++) { const u = pool[i % pool.length]; S.units[u.id] = (S.units[u.id] || 0) + Math.max(1, Math.round((S.units[u.id] || 0) * 0.04)); }
+  return null;
+}
+let battleFx = null; // slagmarken i kampen som pågår (for utviklermodus og tester)
 function showBattle(r, prep) {
   modalCount++;
   updateTutorial();
-  const ov = document.createElement('div');
-  ov.className = 'battle live' + (ERAS[S.era].space ? ' space' : '');
+  const boss = prep.boss;
+  const bName = boss ? L(bossName(boss, S.general)) : '';
+  const scene = sceneFor(r);
   const T = TERRAINS[r.terrain];
   const ab = prep.ability ? C.ABILITIES[prep.ability] : null;
-  // troppene som vises (og skyter) i hver korridor: de to sterkeste typene du sendte dit
-  const laneUnits = prep.lanes.map((ln, l) => [...new Set(prep.squads.filter((q) => prep.plan[q.key] === l).map((q) => q.unit))].slice(0, 2));
-  const laneRows = prep.lanes.map((ln, l) => {
-    const mineHere = laneUnits[l];
-    const foe = ln.share ? (ln.share >= 0.4 ? [enemyArtFor(r, l), enemyArtFor(r, l + 1)] : [enemyArtFor(r, l)]) : [];
-    return `<div class="lane-row${ln.share ? '' : ' empty'}" data-lane="${l}"><span class="lane-tag">${t(LANE_KEYS[l])}${ln.share ? ` ${ico(LANE_TYPES[ln.type].icon)}` : ''}</span>
-      <div class="lane-me">${mineHere.map((id, i) => `<div class="fighter" style="--i:${i + l}">${A.unitArt(id, 'me')}</div>`).join('')}</div>
-      <div class="lane-foe">${foe.map((svg, i) => `<div class="fighter" style="--i:${i + l}">${svg}</div>`).join('')}</div></div>`;
-  }).join('');
-  ov.innerHTML = `<div class="battle-inner">
-    <div class="battle-head"><div class="eyebrow">${esc(L(TACTICS[prep.tactic].name))}${T ? ' · ' + esc(L(T.name)) : ''}</div><h2>${esc(L(r.name))}</h2></div>
+  const pre = boss ? BOSS_PRE_MS : PRE_MS;
+  const ov = document.createElement('div');
+  ov.className = 'battle live' + (scene.space ? ' space' : '') + (boss ? ' bossfight' : '');
+  // troppene i hver korridor, sterkeste type først
+  const armyFx = C.equippedSkin(S, 'army').fx || '';
+  const mine = prep.lanes.map((ln, l) => {
+    const m = new Map();
+    for (const q of prep.squads) if (prep.plan[q.key] === l) m.set(q.unit, (m.get(q.unit) || 0) + q.count);
+    return [...m].slice(0, 3).map(([id, n]) => ({ id, n, svg: A.unitArt(id, 'me'), cls: UNIT_BY_ID[id].cls, shot: SHOT[id], size: UNIT_SIZE[id], fx: armyFx }));
+  });
+  const title = boss ? bName : L(r.name);
+  const call = say('call', 'battle_go');
+  const callHTML = `<div class="battle-call${call.length > 8 ? ' long' : ''}">${esc(call)}</div>`;
+  const showHint = boss || S.stats.won + S.stats.lost < 8;
+  ov.innerHTML = `<div class="battle-bg">${sceneHTML(r)}</div>
+  <div class="battle-inner">
+    <div class="battle-top">
+      <button type="button" class="bt-corner" data-ab="retreat">${ico('flag')}<span>${t('ab_retreat')}</span></button>
+      <div class="battle-head"><h2${title.length > 11 ? ' class="long"' : ''}>${esc(title)}</h2><div class="eyebrow">${boss ? esc(L(r.name)) + ' · ' : ''}${esc(L(TACTICS[prep.tactic].name))}${T && !boss ? ' · ' + esc(L(T.name)) : ''}</div></div>
+      <button type="button" class="bt-corner" data-ab="skip">${ico('ffwd')}<span>${t('ab_skip')}</span></button>
+    </div>
     <div class="battle-bars">
-      <div class="bbar me"><div class="bbar-label">${t('you')} · ${fmt(prep.P)}</div><div class="bbar-track"><div class="bbar-fill"></div></div></div>
+      <div class="bbar me"><div class="bbar-label">${ico('swords')}${fmt(prep.P)}</div><div class="bbar-track"><div class="bbar-fill"></div></div></div>
       <div class="bvs">${t('vs')}</div>
-      <div class="bbar foe"><div class="bbar-label">${fmt(prep.D)}</div><div class="bbar-track"><div class="bbar-fill"></div></div></div>
+      <div class="bbar foe${boss ? ' boss' : ''}"><div class="bbar-label">${fmt(prep.D)}${ico(boss ? 'crown' : 'skull')}</div><div class="bbar-track"><div class="bbar-fill"></div></div></div>
     </div>
-    <div class="battle-status"><span class="combo" hidden></span>${starRow(3, 'live-stars')}</div>
-    <div class="battlefield lanes">
-      ${laneRows}
-      <div class="shield-wall"></div>
+    <div class="battlefield">
+      <div class="battle-status"><span class="combo" hidden></span>${starRow(3, 'live-stars')}</div>
       <div class="targets"></div>
-      <div class="booms"></div>
       <div class="warn" hidden><span class="warn-txt"></span><span class="warn-bar"><span></span></span></div>
-      ${(() => { const call = say('call', 'battle_go'); return `<div class="battle-call${call.length > 8 ? ' long' : ''}">${esc(call)}</div>`; })()}
+      <div class="boss-say" hidden></div>
+      ${boss ? `<div class="boss-intro"><span class="bi-tag">${ico('crown')} ${t('boss_fight')}</span><b>${esc(bName)}</b><i>${esc(L(boss.tag))}</i></div>` : callHTML}
     </div>
-    <p class="battle-hint">${prep.specials.length ? t('battle_hint2') : t('battle_hint')}</p>
+    ${showHint ? `<p class="battle-hint">${boss ? t('boss_hint') : prep.specials.length ? t('battle_hint2') : t('battle_hint')}</p>` : ''}
     <div class="ability-bar">
       <button type="button" class="ability arty" data-ab="arty"><span class="ab-ico">${ico('boom')}</span><b>${t('ab_arty')}</b><span class="ab-cd"></span></button>
       <button type="button" class="ability shield" data-ab="shield"><span class="ab-ico">${ico('shield')}</span><b>${t('ab_shield')}</b><span class="ab-cd"></span></button>
       ${ab ? `<button type="button" class="ability gen" data-ab="gen"><span class="ab-ico gen-face">${miniGeneral()}</span><b>${esc(L(ab.name))}</b></button>` : ''}
       ${prep.airstrike ? `<button type="button" class="ability air" data-ab="air"><span class="ab-ico">${ico('rocket')}</span><b>${t('ab_air')}</b></button>` : ''}
     </div>
-    <div class="battle-sub"><button type="button" class="link-btn" data-ab="retreat">${ico('flag')} ${t('ab_retreat')}</button><button type="button" class="link-btn" data-ab="skip">${ico('ffwd')} ${t('ab_skip')}</button></div>
   </div>`;
   $('#overlay-root').appendChild(ov);
   const meFill = $('.bbar.me .bbar-fill', ov), foeFill = $('.bbar.foe .bbar-fill', ov);
-  const field = $('.battlefield', ov), targets = $('.targets', ov), booms = $('.booms', ov);
+  const field = $('.battlefield', ov), targets = $('.targets', ov), sayEl = $('.boss-say', ov);
   const warnEl = $('.warn', ov), warnTxt = $('.warn-txt', ov), warnBar = $('.warn-bar span', ov);
   const comboEl = $('.combo', ov), liveStars = $$('.live-stars .st', ov);
   const artyBtn = $('[data-ab="arty"]', ov), artyCd = $('.ab-cd', artyBtn);
   const shieldBtn = $('[data-ab="shield"]', ov), shieldCd = $('.ab-cd', shieldBtn);
+  const fx = createField(ov, {
+    field, before: $('.battle-inner', ov), reduced: reducedMotion(),
+    lanes: prep.lanes.map((ln, l) => ({ share: ln.share, me: ln.share ? mine[l] : [], foe: ln.share ? laneFoes(r, ln.type, l, !!boss) : [] })),
+    boss: boss ? { svg: bossArt(boss.id), spots: boss.spots } : null, throwSvg: boss ? throwArt(boss.throw) : '',
+    flag: A.flagSvg('flag-svg'), missile: A.missileArt(), weather: weatherFor(r), lane: scene.lane, dirt: scene.ground[1],
+    onStar: () => sfx.star(3),
+  });
+  battleFx = fx;
   const st = {
-    t: -PRE_MS, last: 0, score: 0, hp: 1, done: false, combo: 1, bestCombo: 1, lastHit: -1e9, hits: 0, arty: 0,
-    artyReady: 400, shieldUntil: -1, shieldReady: 0, nextSp: 0, warn: null, blocked: 0, missed: 0,
+    t: -pre, last: 0, score: 0, hp: 1, done: false, combo: 1, bestCombo: 1, lastHit: -1e9, hits: 0, arty: 0,
+    artyReady: 400, shieldUntil: -1, shieldReady: 0, nextSp: 0, warn: null, blocked: 0, missed: 0, phase: 1, roared: false, called: !boss,
     genUsed: false, air: false, stunUntil: -1, cancelled: {}, nextSpawn: 150, nextVolley: 60, nextFoe: 700,
   };
   const words = getLang() === 'en' ? ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'CRASH!', 'WHAM!'] : ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'KRASJ!', 'PANG!'];
-  const colors = ['#ffd23f', '#ff8a3d', '#ff5d8f', '#7ffcff'];
   const early = () => (prep.early && st.t < prep.early ? 2 : 1);
-  // salve: en tropp i en korridor skyter – egen lyd per troppetype, munningsflamme og et skudd over til fienden
-  const rows = $$('.lane-row', ov);
-  const myLanes = prep.lanes.map((ln, l) => l).filter((l) => prep.lanes[l].share && laneUnits[l].length);
+  const vib = (ms) => { if (S.settings.vibrate) buzz(ms); };
+  const myLanes = prep.lanes.map((ln, l) => l).filter((l) => prep.lanes[l].share && mine[l].length);
   const foeLanes = prep.lanes.map((ln, l) => l).filter((l) => prep.lanes[l].share);
-  const shot = (l, cls, foe = false) => {
-    if (reducedMotion() || !rows[l]) return;
-    const tr = document.createElement('span');
-    tr.className = 'tracer ' + cls + (foe ? ' foe' : '');
-    tr.style.top = 30 + Math.random() * 34 + '%';
-    rows[l].appendChild(tr);
-    setTimeout(() => tr.remove(), 520);
-  };
-  const flash = (el) => { if (!el || reducedMotion()) return; el.classList.remove('fire'); void el.offsetWidth; el.classList.add('fire'); };
+  // salve: en tropp i en korridor skyter med sin egen lyd
   const volley = () => {
     if (!myLanes.length) return;
     const l = myLanes[Math.floor(Math.random() * myLanes.length)];
-    const k = Math.floor(Math.random() * laneUnits[l].length);
-    const unit = laneUnits[l][k];
-    sfx.gun(unit);
-    flash(rows[l] && $$('.lane-me .fighter', rows[l])[k]);
-    shot(l, SHOT[unit] || 'bullet');
-    if (Math.random() < 0.45) setTimeout(() => { if (!st.done) boom(70 + Math.random() * 14, l * 33.3 + 6 + Math.random() * 18, ''); }, 260);
+    const k = mine[l][Math.floor(Math.random() * mine[l].length)];
+    sfx.gun(k.id);
+    fx.fire(l, k.id);
   };
-  const foeVolley = () => {
-    if (!foeLanes.length) return;
-    const l = foeLanes[Math.floor(Math.random() * foeLanes.length)];
-    sfx.gun('foe');
-    const f = rows[l] && $$('.lane-foe .fighter', rows[l]);
-    flash(f && f[Math.floor(Math.random() * f.length)]);
-    shot(l, 'bullet', true);
-  };
-  // troppene i korridoren der et mål blir truffet, skyter med sin egen lyd
-  const laneGun = (l) => { const u = laneUnits[l] && laneUnits[l][0]; return u || 'soldier'; };
-  let raf = 0;
+  const foeVolley = () => { sfx.gun('foe'); fx.foeFire(foeLanes[Math.floor(Math.random() * foeLanes.length)]); };
+  const laneGun = (l) => (mine[l] && mine[l][0] && mine[l][0].id) || 'soldier';
+  let raf = 0, sayT = 0;
   requestAnimationFrame(() => ov.classList.add('go'));
-  const boom = (x, y, word, big = false) => {
-    const b = document.createElement('div');
-    b.className = 'boom' + (big ? ' big' : '') + (word ? '' : ' hit');
-    b.style.left = x + '%';
-    b.style.top = y + '%';
-    b.innerHTML = `<svg viewBox="0 0 100 100"><path d="M50 4l9 24 25-12-10 25 24 9-24 10 12 25-25-10-11 23-9-23-25 11 11-25-24-11 24-9-12-25 25 12z" fill="${colors[Math.floor(Math.random() * colors.length)]}" stroke="#2b2350" stroke-width="4" stroke-linejoin="round"/></svg><span>${word}</span>`;
-    booms.appendChild(b);
-    setTimeout(() => b.remove(), 700);
+  const bossSay = (key, ms = 2400) => {
+    if (!boss) return;
+    sayEl.textContent = L(boss.say[key]);
+    sayEl.hidden = false;
+    sayEl.classList.remove('in'); void sayEl.offsetWidth; sayEl.classList.add('in');
+    clearTimeout(sayT);
+    sayT = setTimeout(() => { sayEl.hidden = true; }, ms);
   };
-  const floatTxt = (x, y, txt, cls = '') => {
-    const d = document.createElement('div');
-    d.className = 'dmg-float ' + cls;
-    d.style.left = x + '%';
-    d.style.top = y + '%';
-    d.textContent = txt;
-    booms.appendChild(d);
-    setTimeout(() => d.remove(), 900);
-  };
-  const dmg = (v, x, y) => { st.score += v; floatTxt(x, y, '-' + Math.max(1, Math.round((v / prep.need) * 100)) + '%'); };
+  const dmg = (v, x, y) => { st.score += v; fx.text(x, y, '-' + Math.max(1, Math.round((v / prep.need) * 100)) + '%'); };
   const showCombo = () => {
     comboEl.hidden = st.combo < 1.1;
     comboEl.textContent = t('combo', { n: fmt(Math.round(st.combo * 100) / 100) });
@@ -1672,79 +1710,122 @@ function showBattle(r, prep) {
   };
   const bump = (inc) => { st.combo = Math.min(COMBO_MAX, st.combo + inc); st.bestCombo = Math.max(st.bestCombo, st.combo); showCombo(); };
   const breakCombo = () => { if (st.combo > 1) { st.combo = 1; showCombo(); } };
-  const hitTarget = (b, x, y) => {
-    if (b.dataset.hit || st.done || st.t < 0) return false;
-    b.dataset.hit = '1';
-    b.classList.add('hit');
+
+  // ----- mål: en ring rundt en fiende (eller et svakt punkt på sjefen) som følger figuren på slagmarken -----
+  const live = [];
+  const place = (m) => {
+    const p = m.p = fx.pos(m.u), z = fx.size, half = m.size / 2;
+    const x = Math.max(-6, Math.min(z.w - m.size + 6, p.x - half)), y = Math.max(-10, Math.min(z.h - m.size + 10, p.y - half));
+    m.b.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+  };
+  const drop = (m, cls, ms = 260) => { const i = live.indexOf(m); if (i >= 0) live.splice(i, 1); m.b.classList.add(cls); setTimeout(() => m.b.remove(), ms); };
+  const tapBtn = (cls, label, html, size, onHit) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.setAttribute('aria-label', label);
+    b.style.width = b.style.height = size + 'px';
+    b.innerHTML = html;
+    const go = (e) => { e.preventDefault(); e.stopPropagation(); onHit(); };
+    b.addEventListener('pointerdown', go);
+    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') go(e); });
+    targets.appendChild(b);
+    return b;
+  };
+  const hitTarget = (m) => {
+    if (m.dead || st.done || st.t < 0) return;
+    m.dead = true;
     st.hits++;
     if (st.t - st.lastHit <= 1400) bump(0.15); else { st.combo = 1; bump(0); }
     st.lastHit = st.t;
-    dmg(TAP_DMG * st.combo * early(), x + 2, y);
-    boom(x + 4, y + 6, words[st.hits % words.length]);
+    const lane = m.u.boss ? myLanes[st.hits % Math.max(1, myLanes.length)] : m.u.l;
+    const p = fx.hit(m.u, words[st.hits % words.length]);
+    dmg(TAP_DMG * st.combo * early(), p.x, p.y - 20);
     sfx.hit();
-    sfx.gun(laneGun(b._lane));
-    if (S.settings.vibrate) buzz(12);
-    setTimeout(() => b.remove(), 260);
-    return true;
+    sfx.gun(laneGun(lane));
+    vib(12);
+    drop(m, 'hit');
   };
   const spawnTarget = () => {
-    if (targets.querySelectorAll('.target:not(.captain)').length >= 3) return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'target';
-    b.setAttribute('aria-label', t('target_label'));
-    const occ = prep.lanes.map((ln, i) => (ln.share ? i : -1)).filter((i) => i >= 0);
-    const lane = occ[Math.floor(Math.random() * occ.length)];
-    const x = 54 + Math.random() * 33, y = lane * 33.3 + 2 + Math.random() * 16;
-    b.style.left = x + '%';
-    b.style.top = y + '%';
-    b.innerHTML = `${enemyArtFor(r, Math.floor(Math.random() * 3))}<span class="target-ring"></span>`;
-    b._xy = [x, y];
-    b._lane = lane;
-    const kill = (e) => { e.preventDefault(); e.stopPropagation(); hitTarget(b, x, y); };
-    b.addEventListener('pointerdown', kill);
-    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') kill(e); });
-    targets.appendChild(b);
-    setTimeout(() => { if (!b.dataset.hit && b.isConnected) { b.classList.add('gone'); breakCombo(); setTimeout(() => b.remove(), 250); } }, 1400);
+    if (live.filter((m) => !m.cap).length >= (st.phase === 3 ? 4 : 3)) return;
+    const u = fx.target();
+    if (!u) return;
+    const m = { u, size: TARGET_PX, until: st.t + 1500 };
+    m.b = tapBtn('target' + (u.boss ? ' weak' : ''), t('target_label'), '<span class="target-ring"></span>', m.size, () => hitTarget(m));
+    live.push(m);
+    place(m);
   };
-  // stormangrep: kapteinen må treffes tre ganger før angrepet slår inn
+
+  // ----- fiendens spesialangrep -----
+  // stormangrep: kapteinen må treffes tre ganger før han er framme
   const spawnCaptain = (w) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'target captain';
-    b.setAttribute('aria-label', t('captain_label'));
-    b.style.left = '60%';
-    b.style.top = (w.lane ?? 1) * 33.3 + 1 + '%';
-    b.innerHTML = `${enemyArtFor(r, 0)}<span class="target-ring"></span><span class="cap-n">3</span>`;
+    const u = fx.captain(w.lane, w.impact - st.t);
+    if (!u) return;
+    const m = { u, size: 98, cap: true, until: Infinity };
     let left = 3;
-    const hit = (e) => {
-      e.preventDefault(); e.stopPropagation();
+    m.b = tapBtn('target captain', t('captain_label'), '<span class="target-ring"></span><span class="cap-n">3</span>', m.size, () => {
       if (!st.warn || st.warn !== w || st.done) return;
       left--;
-      b.querySelector('.cap-n').textContent = Math.max(0, left);
-      b.classList.remove('hurt'); void b.offsetWidth; b.classList.add('hurt');
+      m.b.querySelector('.cap-n').textContent = Math.max(0, left);
+      m.b.classList.remove('hurt'); void m.b.offsetWidth; m.b.classList.add('hurt');
       sfx.pew();
-      if (S.settings.vibrate) buzz(15);
-      if (left <= 0) { w.capDown = true; b.classList.add('hit'); setTimeout(() => b.remove(), 260); resolveWarn(); }
-    };
-    b.addEventListener('pointerdown', hit);
-    b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') hit(e); });
-    targets.appendChild(b);
-    w.cap = b;
+      vib(15);
+      if (left <= 0) { w.stopped = true; resolveWarn(); } else fx.captainHit(u);
+    });
+    live.push(m);
+    place(m);
+    w.cap = m;
+  };
+  // sjefen kaster ting mot deg: trykk dem vekk før de lander (eller hold opp skjoldet)
+  const spawnThrow = (w) => {
+    const n = st.phase === 3 ? 4 : 3, z = fx.size;
+    w.items = [];
+    for (let i = 0; i < n; i++) {
+      const it = { from: fx.boss.throwFrom(), to: { x: z.w * (0.12 + 0.3 * Math.random()), y: z.h * (0.34 + (0.52 * (i + Math.random() * 0.6)) / n) }, t0: st.t + i * 190, t1: w.impact - (n - 1 - i) * 70, spin: (Math.random() < 0.5 ? -1 : 1) * (200 + Math.random() * 260), size: 66 };
+      it.b = tapBtn('thrown', t('thrown_label'), throwArt(boss.throw), it.size, () => {
+        if (it.hit || st.warn !== w || st.done) return;
+        it.hit = true;
+        it.b.classList.add('hit');
+        setTimeout(() => it.b.remove(), 220);
+        fx.boom(it.x, it.y, 0.8, words[(st.hits + i) % words.length]);
+        dmg(THROW_DMG * st.combo * early(), it.x, it.y - 24);
+        bump(0.1);
+        st.lastHit = st.t;
+        sfx.pew();
+        sfx.hit();
+        vib(14);
+        if (w.items.every((x) => x.hit)) { w.stopped = true; resolveWarn(); }
+      });
+      it.b.style.visibility = 'hidden';
+      w.items.push(it);
+    }
+    sfx.toss();
+  };
+  const moveThrown = (w) => {
+    const z = fx.size;
+    for (const it of w.items) {
+      if (it.hit) continue;
+      const k = Math.max(0, Math.min(1, (st.t - it.t0) / Math.max(1, it.t1 - it.t0)));
+      it.b.style.visibility = st.t >= it.t0 ? 'visible' : 'hidden';
+      it.x = it.from.x + (it.to.x - it.from.x) * k;
+      it.y = it.from.y + (it.to.y - it.from.y) * k - Math.sin(k * Math.PI) * z.h * 0.24;
+      it.b.style.transform = `translate(${(it.x - it.size / 2).toFixed(1)}px,${(it.y - it.size / 2).toFixed(1)}px) scale(${(0.62 + 0.62 * k).toFixed(3)}) rotate(${(it.spin * k).toFixed(0)}deg)`;
+    }
   };
   const startWarn = (k) => {
     const sp = prep.specials[k];
-    const w = { k, type: sp.type, impact: sp.at, from: st.t, lane: sp.lane };
+    const w = { k, type: sp.type, impact: Math.max(sp.at, st.t + 1100), from: st.t, lane: sp.lane };
     st.warn = w;
     warnEl.hidden = false;
     warnEl.className = 'warn ' + sp.type;
     const laneName = t('lane_full_' + (sp.lane ?? 1));
-    warnTxt.textContent = sp.type === 'barrage' ? t('warn_barrage_lane', { lane: laneName }) : t('warn_charge_lane', { lane: laneName });
-    $$('.lane-row', ov).forEach((x) => x.classList.toggle('alarm', Number(x.dataset.lane) === sp.lane));
+    warnTxt.textContent = sp.type === 'throw' ? t('warn_throw', { b: bName }) : sp.type === 'barrage' ? t('warn_barrage_lane', { lane: laneName }) : t('warn_charge_lane', { lane: laneName });
+    if (sp.type === 'throw') spawnThrow(w); else fx.alarm(sp.lane);
     if (sp.type === 'charge') spawnCaptain(w);
+    if (sp.type === 'barrage') fx.barrage(sp.lane, w.impact - st.t);
     shieldBtn.classList.toggle('alert', sp.type === 'barrage');
     sfx.alarm();
-    if (S.settings.vibrate) buzz(20);
+    vib(20);
   };
   const resolveWarn = () => {
     const w = st.warn;
@@ -1753,27 +1834,45 @@ function showBattle(r, prep) {
     st.nextSp = w.k + 1;
     warnEl.hidden = true;
     shieldBtn.classList.remove('alert');
-    $$('.lane-row.alarm', ov).forEach((x) => x.classList.remove('alarm'));
-    if (w.cap && w.cap.isConnected && !w.capDown) { w.cap.classList.add('gone'); setTimeout(() => w.cap && w.cap.remove(), 250); }
-    if (st.cancelled[w.k]) return;
-    const ok = w.type === 'barrage' ? st.t <= st.shieldUntil : !!w.capDown;
+    fx.alarm(null);
+    const cancelled = !!st.cancelled[w.k];
+    const shielded = st.t <= st.shieldUntil;
+    const miss = w.items ? w.items.filter((x) => !x.hit).length : 0;
+    const ok = cancelled || w.stopped || (w.type !== 'charge' && shielded);
+    if (w.cap) { fx.captainEnd(w.cap.u, ok); drop(w.cap, ok ? 'hit' : 'gone'); }
+    if (w.type === 'barrage') fx.barrageEnd(ok);
+    if (w.items) { w.items.filter((x) => !x.hit).forEach((x) => { if (ok) fx.boom(x.x, x.y, 0.6); x.b.remove(); }); if (!ok) fx.hurt(w.lane, miss > 1); }
+    if (cancelled) return;
+    const z = fx.size;
     if (ok) {
       st.blocked++;
       st.score += COUNTER_DMG;
       bump(0.3);
-      floatTxt(44, 30, t('blocked'), 'good');
+      fx.text(z.w * 0.4, z.h * 0.3, t('blocked'), 'good');
       sfx.shield();
     } else {
+      const loss = w.items ? (E.SP_HP * miss) / w.items.length : E.SP_HP;
       st.missed++;
-      st.hp -= E.SP_HP;
+      st.hp -= loss;
       st.combo = 1;
       showCombo();
-      floatTxt(18, 34, '-' + Math.round(E.SP_HP * 100) + ' %', 'bad');
+      fx.text(z.w * 0.24, z.h * 0.3, '-' + Math.round(loss * 100) + ' %', 'bad');
       ov.classList.remove('hurt'); void ov.offsetWidth; ov.classList.add('hurt');
-      for (let i = 0; i < 3; i++) setTimeout(() => boom(10 + Math.random() * 34, 20 + Math.random() * 45, 'BOOM!', i === 1), i * 90);
       sfx.boom();
-      if (S.settings.vibrate) buzz(90);
+      vib(90);
     }
+  };
+  // sjefen blir sintere når den er nede på to tredjedeler og en tredjedel av livet
+  const bossPhase = () => {
+    const p = st.score / prep.need;
+    const ph = p >= 2 / 3 ? 3 : p >= 1 / 3 ? 2 : 1;
+    if (ph <= st.phase || p >= 1) return;
+    st.phase = ph;
+    fx.boss.roar();
+    if (ph === 3) { fx.boss.rage(1); ov.classList.add('enraged'); }
+    bossSay(ph === 3 ? 'p3' : 'p2');
+    sfx.roar(boss.id);
+    vib(60);
   };
   const finish = (kind) => {
     if (st.done) return;
@@ -1786,17 +1885,27 @@ function showBattle(r, prep) {
     } else perf = { score: st.score, hp: st.hp, retreat: kind === 'retreat' };
     targets.innerHTML = '';
     warnEl.hidden = true;
+    ov.classList.remove('enraged');
     ov.classList.add('ending');
     const res = E.resolveBattle(S, prep, perf);
     if (!res) { ov.remove(); modalCount = Math.max(0, modalCount - 1); renderTab(); return; }
-    Object.assign(res, { hits: st.hits, arty: st.arty, bestCombo: st.bestCombo, blocked: st.blocked, specials: prep.specials.length });
+    Object.assign(res, { hits: st.hits, arty: st.arty, bestCombo: st.bestCombo, blocked: st.blocked, specials: st.blocked + st.missed });
     S.stats.blocked = (S.stats.blocked || 0) + st.blocked;
     lastBattle = res;
     persist();
     foeFill.style.width = res.win ? '0%' : Math.max(6, (1 - Math.min(1, res.score / prep.need)) * 100) + '%';
     meFill.style.width = Math.max(4, res.hp * 100) + '%';
-    if (res.win) for (let i = 0; i < 4; i++) setTimeout(() => boom(58 + Math.random() * 30, 10 + Math.random() * 50, words[i], true), i * 90);
-    setTimeout(() => showBattleResult(ov, r, res), kind === 'skip' || kind === 'retreat' ? 150 : 650);
+    const quick = kind === 'skip' || kind === 'retreat';
+    $('.battle-call', ov)?.remove();
+    $('.boss-intro', ov)?.remove();
+    fx.set(res.win ? 1 : Math.min(0.9, res.score / prep.need), res.hp);
+    fx.fight();
+    fx.end(res.win ? 'win' : 'lose');
+    if (boss) {
+      if (res.win) { fx.boss.defeat(); bossSay('lose', 3200); sfx.roar(boss.id, true); setTimeout(() => { if (ov.isConnected) sfx.launch(); }, 760); } else { fx.boss.laugh(); bossSay('win', 3200); }
+    } else if (res.win && res.over >= 2.4 && !quick) field.insertAdjacentHTML('beforeend', `<div class="battle-call over">${t('overmatch')}</div>`);
+    if (res.win && !quick) { sfx.boom(); vib(40); }
+    setTimeout(() => { if (ov.isConnected) showBattleResult(ov, r, res); }, quick ? (boss && res.win ? 1700 : 450) : res.win ? (boss ? 2500 : 1300) : 1350);
   };
   const step = (now) => {
     if (st.done || !ov.isConnected) return;
@@ -1804,25 +1913,29 @@ function showBattle(r, prep) {
     st.last = now;
     const prev = st.t;
     st.t += dt;
-    if (prev < 0 && st.t >= 0) ov.classList.add('fighting');
+    if (boss && !st.roared && st.t > -pre + 900) { st.roared = true; fx.boss.roar(); sfx.roar(boss.id); bossSay('start', 2200); }
+    if (!st.called && st.t > -520) { st.called = true; $('.boss-intro', ov)?.remove(); field.insertAdjacentHTML('beforeend', callHTML); }
+    if (prev < 0 && st.t >= 0) { ov.classList.add('fighting'); fx.fight(); }
     if (st.t >= 0) {
       const d = st.t - Math.max(0, prev);
       st.score += prep.autoRate * d;
       if (st.t > st.stunUntil) st.hp -= prep.drain * d;
-      if (st.t >= st.nextSpawn) { spawnTarget(); st.nextSpawn = st.t + 520 + Math.random() * 260; }
+      if (st.t >= st.nextSpawn) { spawnTarget(); st.nextSpawn = st.t + (st.phase === 3 ? 400 : 520) + Math.random() * 260; }
       if (st.t >= st.nextVolley) { volley(); st.nextVolley = st.t + 420 + Math.random() * 380; }
       if (st.t >= st.nextFoe && st.t > st.stunUntil) { foeVolley(); st.nextFoe = st.t + 900 + Math.random() * 600; }
-      if (Math.random() < 0.02) boom(20 + Math.random() * 60, 15 + Math.random() * 55, words[Math.floor(Math.random() * words.length)]);
-      // fiendens spesialangrep
+      for (const m of [...live]) { if (st.t > m.until) { fx.release(m.u); drop(m, 'gone', 250); breakCombo(); } else place(m); }
       while (!st.warn && st.nextSp < prep.specials.length && st.cancelled[st.nextSp]) st.nextSp++;
       if (!st.warn && st.nextSp < prep.specials.length && st.t >= prep.specials[st.nextSp].at - prep.warnMs) startWarn(st.nextSp);
       if (st.warn) {
         const w = st.warn;
         warnBar.style.width = Math.max(0, Math.min(1, (w.impact - st.t) / Math.max(1, w.impact - w.from))) * 100 + '%';
+        if (w.items) moveThrown(w);
         if (st.t >= w.impact) resolveWarn();
       }
+      if (boss) bossPhase();
     }
-    ov.classList.toggle('shielded', st.t <= st.shieldUntil && st.t >= 0);
+    fx.set(Math.min(1, st.score / prep.need), Math.max(0, st.hp));
+    fx.shield(st.t <= st.shieldUntil && st.t >= 0);
     foeFill.style.width = Math.max(0, 1 - st.score / prep.need) * 100 + '%';
     meFill.style.width = Math.max(0, st.hp) * 100 + '%';
     const stars = E.starsFor(st.hp);
@@ -1839,6 +1952,8 @@ function showBattle(r, prep) {
     raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
+  // sjefens innledning kan trykkes bort
+  if (boss) ov.addEventListener('pointerdown', () => { if (st.t < -560 && st.t > -pre + 500) st.t = -560; });
   ov.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ab]');
     if (!b || st.done) return;
@@ -1849,10 +1964,13 @@ function showBattle(r, prep) {
     if (id === 'arty' && st.t >= st.artyReady) {
       st.artyReady = st.t + prep.artyCd;
       st.arty++;
-      for (let i = 0; i < 3; i++) setTimeout(() => boom(60 + Math.random() * 28, 12 + Math.random() * 50, 'BOOM!'), i * 110);
-      dmg(ARTY_DMG * prep.artyMult * early(), 70, 20);
-      sfx.boom();
-      if (S.settings.vibrate) buzz(30);
+      sfx.whistle();
+      fx.artillery(4, (x, y) => {
+        if (st.done) return;
+        dmg(ARTY_DMG * prep.artyMult * early(), x, y - 26);
+        sfx.boom();
+        vib(30);
+      });
     } else if (id === 'shield' && st.t >= st.shieldReady) {
       st.shieldUntil = st.t + SHIELD_MS;
       st.shieldReady = st.t + SHIELD_CD;
@@ -1861,48 +1979,42 @@ function showBattle(r, prep) {
       st.air = true;
       b.disabled = true;
       b.classList.add('used');
-      const rk = document.createElement('div');
-      rk.className = 'air-strike';
-      rk.innerHTML = [0, 1, 2].map((i) => `<span style="--d:${i * 0.12}s;--y:${14 + i * 17}%">${A.missileArt()}</span>`).join('');
-      field.appendChild(rk);
-      setTimeout(() => rk.remove(), 1100);
-      setTimeout(() => {
+      sfx.whoosh();
+      fx.airstrike((x, y) => {
         if (st.done) return;
-        for (let i = 0; i < 5; i++) setTimeout(() => boom(56 + Math.random() * 34, 8 + Math.random() * 56, 'KABOOM!', true), i * 80);
-        dmg(AIR_DMG, 72, 30);
+        dmg(AIR_DMG, x, y - 30);
         sfx.boom();
-        if (S.settings.vibrate) buzz(60);
-      }, 420);
+        vib(60);
+      });
     } else if (id === 'gen' && !st.genUsed) {
       st.genUsed = true;
       b.disabled = true;
       b.classList.add('used');
-      const kind = prep.ability;
+      const kind = prep.ability, z = fx.size, p = fx.foePoint();
       if (kind === 'bribe') {
         const cost = Math.floor(S.money * 0.05);
         S.money -= cost;
         updateHUD();
         // fienden hopper over neste spesialangrep
         if (st.warn) { st.cancelled[st.warn.k] = true; resolveWarn(); } else if (st.nextSp < prep.specials.length) st.cancelled[st.nextSp] = true;
-        floatTxt(40, 18, '-' + money(cost), 'gold');
-        floatTxt(62, 40, t('bribed'), 'good');
-        dmg(ABILITY_DMG.bribe, 70, 26);
+        fx.bribe();
+        fx.text(z.w * 0.4, z.h * 0.2, '-' + money(cost), 'gold');
+        fx.text(z.w * 0.66, z.h * 0.42, t('bribed'), 'good');
+        dmg(ABILITY_DMG.bribe, p.x, p.y);
         sfx.bribe();
       } else if (kind === 'nuts') {
-        $$('.target:not(.captain)', targets).forEach((x) => hitTarget(x, x._xy[0], x._xy[1]));
-        for (let i = 0; i < 6; i++) setTimeout(() => boom(52 + Math.random() * 38, 6 + Math.random() * 60, getLang() === 'en' ? 'NUTS!' : 'NØTT!', false), i * 70);
-        dmg(ABILITY_DMG.nuts, 70, 24);
+        [...live].filter((m) => !m.cap).forEach(hitTarget);
+        fx.nuts();
+        dmg(ABILITY_DMG.nuts, p.x, p.y);
         sfx.nuts();
       } else if (kind === 'laser') {
-        ov.classList.add('lasering');
+        fx.laser(0.8);
         sfx.laser();
         setTimeout(() => {
-          ov.classList.remove('lasering');
           if (st.done) return;
           st.stunUntil = st.t + 2000;
-          for (let i = 0; i < 4; i++) setTimeout(() => boom(60 + Math.random() * 28, 14 + Math.random() * 48, 'ZAAP!', true), i * 80);
-          dmg(ABILITY_DMG.laser, 70, 28);
-          floatTxt(62, 52, t('stunned'), 'good');
+          dmg(ABILITY_DMG.laser, p.x, p.y);
+          fx.text(z.w * 0.66, z.h * 0.5, t('stunned'), 'good');
           sfx.boom();
         }, 800);
       }
@@ -1910,10 +2022,12 @@ function showBattle(r, prep) {
   });
 }
 
+const medalsTxt = (n) => (n === 1 ? t('medals_won_1') : t('medals_won', { n }));
 function showBattleResult(ov, r, res) {
   if (res.win && res.stars === 3) sfx.fanfare(); else res.win ? sfx.victory() : sfx.defeat();
   if (res.win) for (let i = 1; i <= res.stars; i++) setTimeout(() => sfx.star(i), 380 + i * 220); // en «pling» per stjerne
   ov.classList.add('done');
+  const boss = res.boss, bName = boss ? esc(L(bossName(boss, S.general))) : '', rName = esc(L(r.name));
   const card = document.createElement('div');
   card.className = 'result-card ' + (res.win ? 'win s' + res.stars : 'lose');
   const weak = !res.win && res.dealt > 0 ? Math.max(1, Math.round((res.dealt / r.def) * 100)) : 0;
@@ -1922,22 +2036,25 @@ function showBattleResult(ov, r, res) {
     ${line ? `<div class="result-say">${esc(L(line))}</div>` : ''}
     <h2 class="result-title">${res.win ? t('victory') : res.retreat ? t('retreated') : t('defeat')}</h2>
     ${res.win ? `<div class="result-stars">${[1, 2, 3].map((i) => `<span class="rs ${i <= res.stars ? 'on' : ''}" style="--i:${i}">${ico('star')}</span>`).join('')}</div>` : ''}
-    <p>${res.win ? t('victory_text', { r: esc(L(r.name)) }) : res.retreat ? t('retreat_text', { r: esc(L(r.name)) }) : t('defeat_text', { r: esc(L(r.name)) })}</p>
+    <p>${res.win ? (boss ? t('victory_boss', { b: bName, r: rName }) : t('victory_text', { r: rName })) : res.retreat ? t('retreat_text', { r: rName }) : boss ? t('defeat_boss', { b: bName, r: rName }) : t('defeat_text', { r: rName })}</p>
     ${res.win ? `<div class="loot-list">
       <div class="loot-row">${ico('coin')}<span>${t('new_income', { v: money(r.income * pm()) })}</span></div>
       ${res.spoils > 0 ? `<div class="loot-row">${ico('crate')}<span>${t('spoils', { v: money(res.spoils) })}</span></div>` : ''}
-      <div class="loot-row">${ico('medal')}<span>${t('medals_won', { n: res.medals })}</span></div>
+      <div class="loot-row">${ico('medal')}<span>${medalsTxt(res.medals)}</span></div>
       <div class="loot-row">${ico('gem')}<span>${t('gems_won', { n: res.gems })}</span></div>
       ${res.drop ? `<div class="loot-row drop"><span class="loot-pu">${puArt(res.drop.id)}</span><span>${t('drop_won', { p: esc(L(res.drop.name)) })}</span></div>` : ''}
+      ${res.crate ? `<div class="loot-row drop"><span class="loot-pu">${A.crateArt(res.crate)}</span><span>${t('crate_won', { c: esc(L(C.CRATE_BY_ID[res.crate].name)) })}</span></div>` : ''}
     </div>` : weak ? `<p class="result-weak">${t('enemy_weakened', { p: weak })}</p>` : ''}
-    ${res.laneWon ? `<div class="lane-result">${E.enemyLanes(r).map((ln, l) => (ln.share ? `<span class="${res.laneWon[l] ? 'won' : 'lost'}">${ico(res.laneWon[l] ? 'check' : 'close')}${t(LANE_KEYS[l])}</span>` : '')).join('')}</div>` : ''}
-    <p class="result-loss">${res.lostTotal ? t('lost_units', { n: fmt(res.lostTotal) }) : t('lost_none')}</p>
-    ${res.healed ? `<p class="result-heal">${t('healed', { n: fmt(res.healed) })}</p>` : ''}
-    ${res.hits != null ? `<p class="result-stats">${t('battle_stats2', { h: res.hits, c: fmt(Math.round((res.bestCombo || 1) * 100) / 100), b: res.blocked || 0, n: res.specials || 0 })}</p>` : ''}
+    ${res.laneWon && !res.win ? `<div class="lane-result">${E.enemyLanes(r).map((ln, l) => (ln.share ? `<span class="${res.laneWon[l] ? 'won' : 'lost'}">${ico(res.laneWon[l] ? 'check' : 'close')}${t(LANE_KEYS[l])}</span>` : '')).join('')}</div>` : ''}
+    <p class="result-loss">${res.lostTotal ? t('lost_units', { n: fmt(res.lostTotal) }) : t('lost_none')}${res.healed ? ` <b class="result-heal">${t('healed', { n: fmt(res.healed) })}</b>` : ''}</p>
+    ${res.hits ? `<p class="result-stats">${t(res.specials ? 'battle_stats2' : 'battle_stats', { h: res.hits, c: fmt(Math.round((res.bestCombo || 1) * 100) / 100), b: res.blocked || 0, n: res.specials || 0 })}</p>` : ''}
     ${res.win && res.stars < 3 ? `<p class="tip">${t('star_tip')}</p>` : ''}
     ${!res.win ? `<p class="tip">${t('defeat_tip')}</p>` : ''}
     ${!res.win && res.lostTotal && M.adsEnabled() ? `<button class="btn btn-ad big" type="button" data-action="ad-revive">${ico('ad')} ${t('revive', { n: fmt(res.lostTotal) })}</button>` : ''}
     <button class="btn btn-gold big" type="button" data-action="battle-done">${t('continue')}</button>`;
+  // den som trykker ivrig i kampen skal ikke komme til å trykke «Fortsett» i det kortet dukker opp
+  card.style.pointerEvents = 'none';
+  setTimeout(() => { card.style.pointerEvents = ''; }, 550);
   $('.battle-inner', ov).appendChild(card);
   if (res.win) confetti(ov, res.stars === 3 ? 90 : 40);
   ov.dataset.era = res.eraDone ? '1' : '';
@@ -2825,7 +2942,7 @@ function treeHTML() {
 }
 function renderTree() {
   const pr = E.eraProgress(S);
-  $('#scr-map').innerHTML = `<div class="pad stack"><div class="screen-head"><div><div class="eyebrow">${t('chapter', { n: S.era + 1 })} · ${t('conquered_of', { a: pr.done, b: pr.total })}</div><h2 class="h2">${t('map_view_tree')}</h2></div>${mapToggle()}</div>
+  $('#scr-map').innerHTML = `<div class="pad stack"><div class="screen-head compact"><div><div class="eyebrow">${t('chapter', { n: S.era + 1 })} · ${t('conquered_of', { a: pr.done, b: pr.total })}</div><h2 class="h2">${t('map_view_tree')}</h2></div>${mapToggle()}</div>
     ${treeHTML()}</div>`;
 }
 function scrollTreeToHere() {
@@ -3198,7 +3315,7 @@ function openEnemyPicker() {
       const T = TERRAINS[r.terrain];
       return `<button type="button" class="enemy-pick${cur && cur.id === r.id ? ' on' : ''}" data-action="set-target" data-id="${r.id}" aria-pressed="${!!(cur && cur.id === r.id)}">
         <span class="ep-art">${enemyArtFor(r)}</span>
-        <span class="ep-info"><b>${esc(L(r.name))}</b><span class="ep-flavor">${esc(L(r.flavor))}</span>
+        <span class="ep-info"><b>${esc(L(r.name))}</b>${bossChip(r)}<span class="ep-flavor">${esc(L(r.flavor))}</span>
           <span class="ep-row"><span class="ep-def">${ico('skull')}${fmt(E.battleDef(S, r))}</span>${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="ep-rew">${ico('coin')}+${money(r.income * pm())}/s</span></span></span>
         <span class="ep-ch ${chanceClass(ch)}">${pct(ch)}</span>
       </button>`;
@@ -3804,6 +3921,9 @@ function boot(hotData) {
       gen: (g) => { S.general = g; applySkins(); renderTab(); },
       quip: () => { nextQuip = 0; maybeQuip(performance.now()); return $('#gen-say')?.textContent; },
       sounds: () => ({ ...played }),
+      // start en kamp direkte: styrken settes til power × det området krever, fordelt på de beste troppetypene
+      fight: (id, power = 1) => { const e = devArmy(id, power); if (e) return e; startBattle(id); return null; },
+      field: () => battleFx && battleFx.counts,
       ownAll: () => { for (const k of C.SKINS) if (!k.prestige) S.skins.owned[k.id] = S.skins.owned[k.id] || 1; },
     };
     // teller hvilke lyder som spilles (for automatiske tester)

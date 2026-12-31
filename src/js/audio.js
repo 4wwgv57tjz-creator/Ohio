@@ -188,6 +188,23 @@ export const sfx = {
   laser() { tone(2200, 0.7, { type: 'sawtooth', vol: 0.08, slide: -1900 }); tone(1100, 0.7, { type: 'square', vol: 0.05, slide: -900 }); },
   nuts() { for (let i = 0; i < 8; i++) { tone(300 + Math.random() * 400, 0.04, { type: 'square', vol: 0.09, delay: i * 0.05 }); noise(0.03, { vol: 0.15, freq: 2000, delay: i * 0.05 }); } },
   bribe() { noise(0.05, { vol: 0.2, freq: 3000 }); tone(1568, 0.1, { type: 'square', vol: 0.1, delay: 0.05 }); tone(2093, 0.3, { type: 'triangle', vol: 0.12, delay: 0.12 }); },
+  toss() { sweep(0.35, { vol: 0.3, from: 500, to: 2600 }); tone(420, 0.3, { type: 'triangle', vol: 0.12, slide: 520 }); },
+  whistle() { tone(1900, 0.42, { type: 'sine', vol: 0.12, slide: -1200 }); tone(1420, 0.42, { type: 'triangle', vol: 0.05, slide: -900, delay: 0.05 }); },
+  // sjefen skytes ut i verdensrommet og blir til en stjerne
+  launch() { sweep(0.8, { vol: 0.5, from: 400, to: 4200 }); tone(320, 0.85, { type: 'triangle', vol: 0.2, slide: 1500 }); burst(0.12, { vol: 0.9, freq: 900, q: 0.6 }); },
+  // sjefenes brøl. lost = lyden når de taper (samme stemme, men synkende)
+  roar(id, lost = false) {
+    const k = lost ? 0.8 : 1, bend = lost ? -1.6 : 1;
+    switch (id) {
+      case 'goose': [0, 0.24, 0.5].forEach((d, i) => { const f = (330 - i * 14) * k, dur = i === 2 ? 0.5 : 0.17; tone(f, dur, { type: 'sawtooth', vol: 0.2, slide: -90 * Math.abs(bend), delay: d }); tone(f * 2.02, dur, { type: 'square', vol: 0.09, slide: -170, delay: d }); tone(f * 3.1, dur * 0.8, { type: 'sawtooth', vol: 0.05, slide: -200, delay: d }); }); break;
+      case 'eagle': [0, 0.2].forEach((d) => { tone(2500 * k, 0.34, { type: 'sawtooth', vol: 0.09, slide: -1100, delay: d }); tone(2560 * k, 0.34, { type: 'square', vol: 0.05, slide: -1150, delay: d }); burst(0.28, { vol: 0.3, freq: 3200, q: 2.5, delay: d }); }); break;
+      case 'walrus': [0, 0.1, 0.2, 0.3, 0.4, 0.5].forEach((d, i) => tone((150 + (i % 2) * 34) * k, 0.16, { type: 'sawtooth', vol: 0.2, slide: -30, delay: d })); tone(460 * k, 0.62, { type: 'square', vol: 0.07, slide: -180 }); burst(0.6, { vol: 0.35, freq: 620, q: 1 }); break;
+      case 'toucan': [0, 0.13, 0.26, 0.46].forEach((d, i) => { tone((880 - (i % 2) * 190) * k, 0.1, { type: 'sawtooth', vol: 0.15, slide: -260, delay: d }); burst(0.07, { vol: 0.4, freq: 2400, q: 1.6, delay: d }); }); break;
+      case 'penguin': [0, 0.14, 0.28, 0.42, 0.56].forEach((d, i) => { tone((420 + i * 46) * k, 0.13, { type: 'square', vol: 0.12, slide: 60 * bend, delay: d }); tone((840 + i * 90) * k, 0.12, { type: 'sawtooth', vol: 0.06, slide: -120, delay: d }); }); break;
+      case 'glorp': for (let i = 0; i < 7; i++) tone((260 + Math.random() * 420) * k, 0.13, { type: 'sine', vol: 0.24, slide: 420 * bend, delay: i * 0.085 }); tone(190 * k, 0.7, { type: 'triangle', vol: 0.2, slide: 130 * bend }); break;
+      default: for (let i = 0; i < 5; i++) { tone((300 - i * 18) * k, 0.12, { type: 'sawtooth', vol: 0.17, slide: -70, delay: i * 0.13 }); tone((604 - i * 34) * k, 0.12, { type: 'square', vol: 0.08, slide: -120, delay: i * 0.13 }); } tone(1240 * k, 0.75, { type: 'sine', vol: 0.05, slide: -500 }); // Keiser Zorgon ler
+    }
+  },
   // skytelyd for hver troppetype (og fiendens skudd). Laget for å høres også på små mobilhøyttalere:
   // knallet ligger i diskanten, og kroppen er en tone med overtoner i stedet for dyp bass.
   gun(unit) {

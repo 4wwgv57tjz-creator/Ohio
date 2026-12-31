@@ -2,6 +2,7 @@
 import { BUILDINGS, UNITS, REGIONS, ERAS, REGION_BY_ID, BUILDING_BY_ID, UNIT_BY_ID, regionsOfEra, TERRAINS, TACTICS, DOCTRINES, DOCTRINE_BY_ID, DOC_MAX, docCost, LANE_TYPES, LANE_POOLS } from './data.js';
 import { newPowerups, restorePowerups, puEffect, grantRandom } from './powerups.js';
 import { newCosmetics, restoreCosmetics, EMPTY_INV, addCrate, PRESTIGE_SKINS, equippedSkin, GENERAL_BY_ID, DEFAULT_GENERAL, GENERAL_SWITCH_MS } from './cosmetics.js';
+import { bossOf } from './bosses.js';
 
 export const SAVE_VERSION = 1;
 export const B_GROWTH = 1.15; // prisøkning per bygning
@@ -42,7 +43,8 @@ export function newState(name = '') {
     boostUntil: 0,
     lastSeen: now,
     created: now,
-    stats: { taps: 0, won: 0, lost: 0, unitsLost: 0, crates: 0, playTime: 0, wins: 0, stars3: 0, blocked: 0, retreats: 0, crits: 0, bestCombo: 0, events: 0 },
+    stats: { taps: 0, won: 0, lost: 0, unitsLost: 0, crates: 0, playTime: 0, wins: 0, stars3: 0, blocked: 0, retreats: 0, crits: 0, bestCombo: 0, events: 0, bosses: 0 },
+    bosses: {}, // sjefer du har slått: { id: antall ganger } (beholdes ved prestisje)
     prestige: 0,
     general: DEFAULT_GENERAL,
     settings: { sound: true, vibrate: true, lang: 'nb', buyMode: 1, tactic: 'normal' },
@@ -88,7 +90,7 @@ export function restore(data) {
   const s = { ...base, ...data };
   s.stats = { ...base.stats, ...(data.stats || {}) };
   s.settings = { ...base.settings, ...(data.settings || {}) };
-  for (const k of ['buildings', 'units', 'conquered', 'damage', 'stars']) s[k] = { ...(data[k] || {}) };
+  for (const k of ['buildings', 'units', 'conquered', 'damage', 'stars', 'bosses']) s[k] = { ...(data[k] || {}) };
   s.doc = {};
   for (const x of DOCTRINES) { const v = data.doc && data.doc[x.id]; if (Number.isFinite(v) && v > 0) s.doc[x.id] = Math.min(DOC_MAX, Math.floor(v)); }
   for (const k of ['medals', 'medalsEarned', 'genSwitchAt']) if (!Number.isFinite(s[k]) || s[k] < 0) s[k] = 0;
@@ -398,8 +400,16 @@ function laneOutcome(lanes, win, rnd) {
 // Hæren din har liv (hp) som tappes jevnt av fiendens ild og med SP_HP for hvert spesialangrep du ikke stopper.
 // Fienden har «need» i liv. Uten innsats gjør hæren 1,0 i skade før livet er tomt, og vinner med samme
 // sannsynlighet som vinnersjansen. Trykk, kombo, artilleri, evner og blokkerte angrep gir ekstra skade og liv.
+// Overmakt lønner seg: er du sterkere enn du trenger, har fienden mindre liv. Da vinner du raskere og med flere stjerner.
+// Sjefskamper varer lenger, og sjefen har flere spesialangrep (også ting den kaster, som må trykkes bort).
 export const AUTO_MS = 8000;
+export const BOSS_MS = 14000;
+export const BOSS_SPECIALS = [4, 4, 5, 5, 5, 5, 5]; // antall spesialangrep per kapittel
 export const SP_HP = 0.12;
+export const OVER_EXP = 0.55;
+export const OVER_FLOOR = 0.2;
+// Hvor mange ganger sterkere enn «sikker seier» hæren er (1 = akkurat nok)
+export const overmatch = (P, D, chance = 1) => (chance >= 1 && D > 0 ? Math.max(1, P / (D * SAFE_RATIO)) : 1);
 export const BATTLE_K = 3;
 export const WARN_MS = 1700;
 export function prepareBattle(s, regionId, tactic, rnd = Math.random, now = Date.now(), plan = null) {
@@ -415,20 +425,26 @@ export function prepareBattle(s, regionId, tactic, rnd = Math.random, now = Date
   const chance = ev.chance;
   const occupied = ev.lanes.map((x, i) => i).filter((i) => ev.lanes[i].share > 0);
   const u = rnd();
-  const need = chance >= 1 ? 0.55 + 0.4 * u : u < chance ? 0.55 + 0.45 * (u / chance) : 1 + (u - chance) * BATTLE_K;
+  const boss = bossOf(r.id);
+  const ms = boss ? BOSS_MS : AUTO_MS;
+  const over = overmatch(P, D, chance);
+  const need = chance >= 1 ? Math.max(OVER_FLOOR, (0.55 + 0.4 * u) * Math.pow(over, -OVER_EXP)) : u < chance ? 0.55 + 0.45 * (u / chance) : 1 + (u - chance) * BATTLE_K;
   // fiendens spesialangrep: flere i senere kapitler, ingen i aller første kamp
-  const n = s.stats.won === 0 && s.era === 0 ? 0 : r.era === 0 ? 1 : r.era <= 2 ? 2 : 3;
+  const n = boss ? BOSS_SPECIALS[r.era] || 5 : s.stats.won === 0 && s.era === 0 ? 0 : r.era === 0 ? 1 : r.era <= 2 ? 2 : 3;
   const specials = [];
+  let kind = rnd() < 0.5 ? 1 : 0;
   for (let i = 0; i < n; i++) {
-    const at = AUTO_MS * ((i + 0.6) / (n + 0.4)) + (rnd() - 0.5) * 600 + (tc.delay || 0) * (1 - i / Math.max(1, n));
-    specials.push({ at: Math.min(AUTO_MS - 300, at), type: rnd() < 0.5 ? 'barrage' : 'charge', lane: occupied[Math.floor(rnd() * occupied.length)] });
+    const at = (boss ? ms * ((i + 0.8) / (n + 0.6)) : ms * ((i + 0.6) / (n + 0.4))) + (rnd() - 0.5) * 600 + (tc.delay || 0) * (1 - i / Math.max(1, n));
+    // sjefen kaster ting annenhver gang, og bruker sperreild og stormangrep innimellom
+    const type = boss ? (i % 2 === 0 ? 'throw' : (kind++) % 2 ? 'barrage' : 'charge') : rnd() < 0.5 ? 'barrage' : 'charge';
+    specials.push({ at: Math.min(ms - 300, at), type, lane: occupied[Math.floor(rnd() * occupied.length)] });
   }
   const artyMult = puEffect(s, 'artillery', now) * (1 + 0.15 * docLevel(s, 'arty'));
   const artyCd = 2600 * (tc.artyCd || 1) * (perk.artyCd || 1) * (1 - 0.06 * docLevel(s, 'arty'));
   const warnMs = WARN_MS * (perk.warn || 1) * (1 + 0.15 * docLevel(s, 'intel'));
   return {
-    r, tactic: tid, P, D, chance, need, specials,
-    drain: (1 - SP_HP * n) / AUTO_MS, autoRate: 1 / AUTO_MS,
+    r, tactic: tid, P, D, chance, need, specials, boss, over, ms,
+    drain: (1 - SP_HP * n) / ms, autoRate: 1 / ms,
     airstrike: puEffect(s, 'airstrike', now) > 0, artyMult, artyCd, warnMs,
     early: tc.early || 0, ability: perk.ability || null,
     lanes: ev.lanes, plan: usePlan, squads: ev.squads,
@@ -488,7 +504,7 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
     }
   }
   const lostTotal = total - healed;
-  let dealt = 0, gems = 0, stars = 0, medals = 0, spoils = 0, drop = null;
+  let dealt = 0, gems = 0, stars = 0, medals = 0, spoils = 0, drop = null, crate = '';
   if (win) {
     stars = starsFor(hp);
     s.conquered[r.id] = true;
@@ -501,7 +517,14 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
     // krigsbytte: penger etter hvor godt det gikk
     spoils = baseIncome(s) * incomeMult(s) * SPOILS_SECS[stars] * (genPerk(s).spoils || 1) * (1 + 0.25 * docLevel(s, 'loot'));
     s.money += spoils; s.totalEarned += spoils;
-    if (rnd() < DROP[stars] + 0.04 * docLevel(s, 'loot')) drop = grantRandom(s, rnd);
+    // sjefene slipper alltid fra seg en powerup og en skin-kasse
+    if (prep.boss || rnd() < DROP[stars] + 0.04 * docLevel(s, 'loot')) drop = grantRandom(s, rnd);
+    if (prep.boss) {
+      crate = prep.boss.crate;
+      addCrate(s, crate);
+      s.stats.bosses = (s.stats.bosses || 0) + 1;
+      s.bosses[prep.boss.id] = (s.bosses[prep.boss.id] || 0) + 1;
+    }
   } else {
     const rd = regionDef(s, r);
     const part = Math.max(0.2, Math.min(1, score / prep.need)); // jo nærmere seier, jo mer svekkes fienden
@@ -516,7 +539,7 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
   s.gems = (s.gems || 0) + gems;
   s.medals = (s.medals || 0) + medals;
   s.medalsEarned = (s.medalsEarned || 0) + medals;
-  return { win, retreat, chance: prep.chance, P, D, lost, lostTotal, healed, dealt, eraDone, region: r, powerAfter: armyPower(s), gems, tactic: prep.tactic, score, need: prep.need, hp, stars, medals, spoils, drop, laneWon };
+  return { win, retreat, chance: prep.chance, P, D, lost, lostTotal, healed, dealt, eraDone, region: r, powerAfter: armyPower(s), gems, tactic: prep.tactic, score, need: prep.need, hp, stars, medals, spoils, drop, crate, boss: prep.boss || null, over: prep.over || 1, laneWon };
 }
 // Automatisk kamp (simulatoren og tester): samme sjanse som vinnersjansen
 export function attack(s, regionId, rnd = Math.random, tactic) {
@@ -567,6 +590,7 @@ export function prestigeReset(s) {
   n.gems = s.gems; n.skins = s.skins; n.crates = s.crates; n.adFree = s.adFree; n.ads = s.ads; n.purchases = s.purchases;
   n.social = s.social; n.flags = s.flags; n.general = s.general; n.pu = s.pu; n.genSwitchAt = s.genSwitchAt || 0;
   n.daily = { ...s.daily }; // den daglige bonusrekka fortsetter
+  n.bosses = { ...(s.bosses || {}) };
   n.ev = { ...newEvState(), recent: (s.ev && s.ev.recent) || [], n: (s.ev && s.ev.n) || 0 }; // samme hendelse kommer ikke rett igjen
   n.settings.tactic = s.settings.tactic || 'normal';
   n.stats.lifetimeBase = (s.stats.lifetimeBase || 0) + (s.totalEarned || 0);

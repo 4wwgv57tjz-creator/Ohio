@@ -25,8 +25,10 @@ if (onlineCfg.provider === 'firebase' && !(onlineCfg.firebase && onlineCfg.fireb
 }
 const DEMO_SOCIAL = { provider: 'demo', loginProviders: onlineCfg.loginProviders || ['facebook', 'apple'] };
 const APP_PKGS = ['@capacitor-community/admob', '@capacitor/core'];
+// CSS-filene settes sammen i denne rekkefølgen: grunnstilen først, så resten alfabetisk
+const cssSrc = ['style.css', ...readdirSync(p('src/css/')).filter((f) => f.endsWith('.css') && f !== 'style.css').sort()].map((f) => read('src/css/' + f)).join('\n');
 // Versjonen som vises i innstillingene: et fingeravtrykk av kildekoden (endres bare når koden endres)
-const BUILD = createHash('sha256').update(readdirSync(p('src/js/')).sort().map((f) => readFileSync(p('src/js/' + f), 'utf8')).join('') + readFileSync(p('src/css/style.css'), 'utf8')).digest('hex').slice(0, 7);
+const BUILD = createHash('sha256').update(readdirSync(p('src/js/')).sort().map((f) => readFileSync(p('src/js/' + f), 'utf8')).join('') + cssSrc).digest('hex').slice(0, 7);
 const bundle = async (cfg, social = onlineCfg, app = false) => (await esbuild.build({
   entryPoints: [p('src/js/main.js').pathname],
   bundle: true,
@@ -53,7 +55,7 @@ const jsDemo = await bundle(demoCfg, DEMO_SOCIAL);
 const font = (file) => readFileSync(p('assets/fonts/' + file)).toString('base64');
 const fontCss = `@font-face{font-family:'Luckiest Guy';font-style:normal;font-weight:400;font-display:swap;src:url(data:font/woff2;base64,${font('luckiestguy-latin.woff2')}) format('woff2')}
 @font-face{font-family:'Fredoka';font-style:normal;font-weight:300 700;font-display:swap;src:url(data:font/woff2;base64,${font('fredoka-latin.woff2')}) format('woff2')}`;
-const css = (await esbuild.transform(read('src/css/style.css'), { loader: 'css', minify: true })).code;
+const css = (await esbuild.transform(cssSrc, { loader: 'css', minify: true })).code;
 
 const loading = `<div id="app"><div style="margin:auto;font:700 22px system-ui;color:#2b2350;text-align:center;padding:40vh 16px 0">Take over the world <b>OHIO</b></div></div>`;
 const safe = (code) => code.replace(/<\/script/gi, '<\\/script');
