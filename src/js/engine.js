@@ -22,6 +22,7 @@ export const DAMAGE_HEAL = 0.02; // svekkelse bygges opp igjen med 2 % av forsva
 export const AD_BOOST_MULT = 2; // inntektsboost fra belønningsreklame
 export const AD_BOOST_SECS = 600;
 export const START_GEMS = 50;
+export const TROPHY_PCT = 0.01; // hvert trofé gir +1 % inntekt for alltid (se goals.js)
 export const gemsForRegion = (r) => 5 + 2 * r.era;
 export const gemsForEra = (era) => 50 * (era + 1);
 
@@ -41,6 +42,8 @@ export function newState(name = '') {
     doc: {},
     medals: 0,
     medalsEarned: 0,
+    missions: { list: [], done: 0, given: 0, swapAt: 0, last: [] }, // oppdragene på basen (se goals.js)
+    trophies: {}, // { id: når du fikk det } (beholdes ved prestisje)
     rank: 0, // største tittel byen har fått i denne runden (Grend, Landsby, By …)
     genSwitchAt: 0,
     tapLevel: 0,
@@ -51,7 +54,7 @@ export function newState(name = '') {
     bosses: {}, // sjefer du har slått: { id: antall ganger } (beholdes ved prestisje)
     prestige: 0,
     general: DEFAULT_GENERAL,
-    settings: { sound: true, vibrate: true, lang: 'nb', buyMode: 1, tactic: 'normal' },
+    settings: { sound: true, music: true, vibrate: true, lang: 'nb', buyMode: 1, tactic: 'normal' },
     pu: newPowerups(),
     tut: 0,
     seenIntro: -1,
@@ -73,6 +76,7 @@ export function newState(name = '') {
 // Hendelser i basen (se events.js): neste hendelse, den som venter, de siste vi har vist og midlertidige virkninger
 export const newEvState = () => ({ next: 0, cur: null, recent: [], n: 0, buff: {} });
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+const whole = (v) => Math.max(0, Math.floor(num(v)));
 function restoreEv(d) {
   const ev = newEvState();
   if (!d || typeof d !== 'object') return ev;
@@ -94,6 +98,7 @@ export function restore(data) {
   const s = { ...base, ...data };
   s.stats = { ...base.stats, ...(data.stats || {}) };
   s.settings = { ...base.settings, ...(data.settings || {}) };
+  if (data.settings && data.settings.music === undefined) s.settings.music = s.settings.sound !== false; // har man slått av lyden, skal ikke musikken dukke opp
   for (const k of ['buildings', 'units', 'conquered', 'damage', 'stars', 'bosses']) s[k] = { ...(data[k] || {}) };
   s.doc = {};
   for (const x of DOCTRINES) { const v = data.doc && data.doc[x.id]; if (Number.isFinite(v) && v > 0) s.doc[x.id] = Math.min(DOC_MAX, Math.floor(v)); }
@@ -116,6 +121,13 @@ export function restore(data) {
   if (!GENERAL_BY_ID[s.general]) s.general = DEFAULT_GENERAL;
   for (const k of ['money', 'totalEarned', 'era', 'tapLevel', 'prestige', 'tut', 'boostUntil', 'lastSeen', 'gems', 'adBoostUntil']) if (!Number.isFinite(s[k])) s[k] = base[k];
   s.era = Math.max(0, Math.min(ERAS.length - 1, Math.floor(s.era)));
+  const ms = data.missions && typeof data.missions === 'object' ? data.missions : {};
+  s.missions = {
+    list: Array.isArray(ms.list) ? ms.list.filter((m) => m && typeof m === 'object').slice(0, 3) : [],
+    done: whole(ms.done), given: whole(ms.given), swapAt: num(ms.swapAt), last: Array.isArray(ms.last) ? ms.last.slice(-4) : [],
+  };
+  s.trophies = {};
+  for (const [k, v] of Object.entries(data.trophies || {})) if (Number.isFinite(v)) s.trophies[k] = v;
   if (num(data.v) < 2) rebase(s);
   s.rank = Number.isFinite(data.rank) ? Math.max(0, Math.floor(data.rank)) : rankOf(population(s));
   s.v = SAVE_VERSION;
@@ -143,12 +155,16 @@ export const boostActive = (s, now = Date.now()) => now < (s.boostUntil || 0);
 export const adBoostActive = (s, now = Date.now()) => now < (s.adBoostUntil || 0);
 export const boostMult = (s, now = Date.now()) => (boostActive(s, now) ? BOOST_MULT : 1) * (adBoostActive(s, now) ? AD_BOOST_MULT : 1);
 
+// Tellere for oppdrag og trofeer
+export const bump = (s, key, n = 1) => { s.stats[key] = (s.stats[key] || 0) + n; };
+
 // ---------- generalens fordeler og Krigsskolen ----------
 export const genPerk = (s) => (GENERAL_BY_ID[s.general] && GENERAL_BY_ID[s.general].perk) || {};
 export const docLevel = (s, id) => (s.doc && s.doc[id]) || 0;
 // Styrkemultiplikator for en enhetsklasse: general + Krigsskolen
 export const classMult = (s, cls) => 1 + ((genPerk(s).cls && genPerk(s).cls[cls]) || 0) + 0.1 * docLevel(s, cls);
-export const incomeMult = (s) => (genPerk(s).income || 1) * (1 + 0.05 * docLevel(s, 'econ'));
+export const trophyMult = (s) => 1 + TROPHY_PCT * Object.keys(s.trophies || {}).length;
+export const incomeMult = (s) => (genPerk(s).income || 1) * (1 + 0.05 * docLevel(s, 'econ')) * trophyMult(s);
 export function upgradeDoc(s, id) {
   const lvl = docLevel(s, id);
   if (!DOCTRINE_BY_ID[id] || lvl >= DOC_MAX) return false;
@@ -156,6 +172,7 @@ export function upgradeDoc(s, id) {
   if ((s.medals || 0) < c) return false;
   s.medals -= c;
   s.doc[id] = lvl + 1;
+  bump(s, 'drills');
   return true;
 }
 export const docSpent = (s) => DOCTRINES.reduce((a, x) => { let n = 0; for (let l = 0; l < docLevel(s, x.id); l++) n += docCost(l); return a + n; }, 0);
@@ -232,6 +249,7 @@ export function buy(s, kind, id, mode = 1) {
   if (s.money < 0) s.money = 0;
   const bag = kind === 'b' ? s.buildings : s.units;
   bag[id] = (bag[id] || 0) + p.qty;
+  bump(s, kind === 'b' ? 'built' : 'trained', p.qty);
   return p.qty;
 }
 
@@ -539,6 +557,9 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
     s.stars[r.id] = Math.max(s.stars[r.id] || 0, stars);
     s.stats.won++;
     if (stars === 3) s.stats.stars3 = (s.stats.stars3 || 0) + 1;
+    bump(s, 'w_' + prep.tactic);
+    if (!lostTotal) bump(s, 'flawless');
+    if (prep.chance < 0.35) bump(s, 'upsets');
     gems = Math.round(gemsForRegion(r) * puEffect(s, 'gems', now) * (stars === 3 ? 1.5 : 1));
     medals = stars;
     // krigsbytte: penger etter hvor godt det gikk
@@ -618,6 +639,8 @@ export function prestigeReset(s) {
   n.social = s.social; n.flags = s.flags; n.general = s.general; n.pu = s.pu; n.genSwitchAt = s.genSwitchAt || 0;
   n.daily = { ...s.daily }; // den daglige bonusrekka fortsetter
   n.bosses = { ...(s.bosses || {}) };
+  n.trophies = { ...(s.trophies || {}) };
+  n.missions = { ...n.missions, done: s.missions.done, given: 99, last: s.missions.last }; // nye oppdrag, men tellingen fortsetter
   n.ev = { ...newEvState(), recent: (s.ev && s.ev.recent) || [], n: (s.ev && s.ev.n) || 0 }; // samme hendelse kommer ikke rett igjen
   n.settings.tactic = s.settings.tactic || 'normal';
   n.stats.lifetimeBase = (s.stats.lifetimeBase || 0) + (s.totalEarned || 0);

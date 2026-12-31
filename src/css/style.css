@@ -645,7 +645,7 @@ main { flex: 1; position: relative; min-height: 0; }
 .install-box, .stats-box { padding: 10px 12px; background: var(--card); border: 3px solid var(--ink); border-radius: 14px; }
 .install-box b, .stats-box b { display: flex; align-items: center; gap: 6px; }
 .install-box p { margin: 6px 0; font-size: 13.5px; }
-.install-box .ico { width: 22px; height: 22px; }
+.install-box .ico, .stats-box b .ico { width: 22px; height: 22px; flex: none; }
 .stat-list { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .stat-list span { color: var(--ink-soft); }
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }

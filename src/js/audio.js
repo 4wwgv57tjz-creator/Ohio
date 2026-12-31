@@ -4,6 +4,7 @@ let enabled = true;
 let master = null;
 
 let meter = null;
+let comp = null; // felles kompressor, så musikk og lydeffekter ikke sprekker sammen
 
 export function setSound(on) { enabled = on; }
 // Lydkjeden: alle lyder → master (volum) → høyttaleren
@@ -12,8 +13,8 @@ function build(c) {
   noiseBuf = null;
   meter = null;
   master = ctx.createGain();
-  master.gain.value = 0.32;
-  const comp = ctx.createDynamicsCompressor();
+  master.gain.value = 0.48;
+  comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -12;
   comp.knee.value = 10;
   comp.ratio.value = 5;
@@ -22,7 +23,7 @@ function build(c) {
   master.connect(comp).connect(ctx.destination);
 }
 export function unlockAudio() {
-  if (ctx) { if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return; }
+  if (ctx) { if (ctx.state !== 'running') ctx.resume().catch(() => {}); return; }
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -41,6 +42,10 @@ export function audioLevel() {
   return peak;
 }
 export function useAudioContext(c) { build(c); }
+// Der musikken kobles inn (null før lyden er låst opp av et trykk)
+export const audioGraph = () => (ctx ? { ctx, out: comp } : null);
+// Lyden stopper helt når spillet er i bakgrunnen
+export function pauseAudio(yes) { if (!ctx) return; try { (yes ? ctx.suspend() : ctx.resume()).catch(() => {}); } catch { /* ikke støttet */ } }
 
 function tone(freq, dur, { type = 'square', vol = 0.3, slide = 0, delay = 0, attack = 0.005 } = {}) {
   if (!ctx || !enabled) return;
@@ -129,6 +134,15 @@ function sweep(dur, { vol = 0.25, from = 400, to = 3000, delay = 0, q = 1.2 } = 
 const sparkle = (n = 6, delay = 0) => { for (let i = 0; i < n; i++) tone(1800 + Math.random() * 1600, 0.07, { type: 'triangle', vol: 0.06, delay: delay + i * 0.05 }); };
 
 export const sfx = {
+  // ----- oppdrag og trofeer -----
+  goalReady() { [659, 880].forEach((f, i) => tone(f, 0.11, { type: 'triangle', vol: 0.2, delay: i * 0.09 })); tone(1319, 0.2, { type: 'triangle', vol: 0.14, delay: 0.19 }); },
+  goalClaim() { [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.1, { type: 'square', vol: 0.09, delay: i * 0.055 })); sparkle(7, 0.2); },
+  trophy() {
+    [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.34]].forEach(([f, d]) => { tone(f, d > 0.3 ? 0.5 : 0.12, { type: 'square', vol: 0.1, delay: d }); tone(f * 1.5, d > 0.3 ? 0.5 : 0.12, { type: 'triangle', vol: 0.1, delay: d }); });
+    burst(0.35, { vol: 0.12, freq: 7000, delay: 0.34 });
+    sparkle(9, 0.42);
+  },
+
   // ----- grensesnitt -----
   pop() { tone(420, 0.09, { type: 'sine', vol: 0.16, slide: 520 }); },
   swish() { sweep(0.18, { vol: 0.16, from: 900, to: 3800 }); },

@@ -12,12 +12,15 @@ import { formatCode } from './social-common.js';
 import { MAPS } from './mapdata.js';
 import * as A from './art.js';
 import { t, L, fmt, money, duration, setLang, getLang } from './i18n.js';
-import { sfx, unlockAudio, setSound, buzz, audioState, audioLevel } from './audio.js';
-import { bossOf, bossName } from './bosses.js';
+import { sfx, unlockAudio, setSound, buzz, audioState, audioLevel, pauseAudio } from './audio.js';
+import { playMusic, setMusic, muteMusic, musicTempo, musicState, SONG_IDS } from './music.js';
+import { BOSSES, bossOf, bossName } from './bosses.js';
 import { bossArt, throwArt } from './bossart.js';
 import { sceneFor, sceneHTML, weatherFor, propArt, townFar, townSky } from './scenery.js';
 import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf } from './town.js';
 import { createField } from './battlefx.js';
+import * as G from './goals.js';
+import { trophyArt } from './trophyart.js';
 
 const SAVE_KEY = 'totw-ohio-save-v1';
 const MODES = [1, 10, 100, 'max'];
@@ -56,6 +59,17 @@ let devOn = DEV_OK && (lsGet(DEV_KEY) === '1' || /[?#&]dev\b/.test(location.href
 let devHud = devOn && lsGet(DEV_KEY + '-hud') === '1';
 let devTaps = 0, devTapAt = 0, devCrit = 0, fpsAvg = 60;
 const AD_GEMS = 30;
+// Musikken: én låt per kapittel, og egne låter i kamp og mot sjefen. Stille på resultatskjermen, så fanfaren får plass.
+const ERA_SONGS = ['ohio', 'usa', 'na', 'sa', 'world', 'solar', 'galaxy'];
+let devSong = ''; // låt valgt i utviklerpanelet
+function songNow() {
+  if (!S) return '';
+  if (devSong) return devSong;
+  const ov = document.querySelector('.battle');
+  if (ov) return ov.classList.contains('ending') || ov.classList.contains('done') ? '' : ov.dataset.song;
+  return ERA_SONGS[S.era] || '';
+}
+const music = () => playMusic(songNow());
 const AD_GEMS_PER_DAY = 8;
 const FREE_CRATE_COOLDOWN = 30 * 60 * 1000;
 const TIME_SKIPS = [{ id: 'skip1', hours: 1, gems: 120 }, { id: 'skip4', hours: 4, gems: 400 }];
@@ -212,7 +226,7 @@ function updateHUD() {
 }
 
 function updateBadges() {
-  $('#tab-base .badge').hidden = !(S.tut >= 5 && (EV.currentEvent(S) || !D.dailyStatus(S).claimed));
+  $('#tab-base .badge').hidden = !(S.tut >= 5 && (EV.currentEvent(S) || !D.dailyStatus(S).claimed || G.missionsReady(S)));
   const canWin = !S.finished && regionsOfEra(S.era).some((r) => !S.conquered[r.id] && E.chanceFor(S, r) >= 1);
   $('#tab-map .badge').hidden = !canWin;
   $('#tab-build .badge').hidden = !(S.era > 0 && (S.seenBuild ?? 0) < S.era);
@@ -272,6 +286,8 @@ const CIT_SAY = {
 function pokeCitizen(btn) {
   const k = btn.dataset.kind;
   unlockAudio();
+  E.bump(S, 'greets');
+  if (k === 'goose') E.bump(S, 'geese');
   sfx.citizen(k);
   if (S.settings.vibrate) buzz(10);
   const w = btn.closest('.walker');
@@ -531,7 +547,7 @@ function townHTML(era) {
     </div></div>
     <div class="road-parade" id="parade" aria-hidden="true">${roadParadeHTML()}</div>
     <div class="village-sign" id="village-sign">${signHTML()}</div>
-    <div class="stage-row"><span id="daily-slot">${dailyBtnHTML()}</span><span class="ev-buffs" id="ev-buffs">${evBuffsHTML()}</span></div>
+    <div class="stage-row"><span id="daily-slot">${dailyBtnHTML()}</span><span id="goals-slot">${goalsBtnHTML()}</span><span class="ev-buffs" id="ev-buffs">${evBuffsHTML()}</span></div>
     <div id="ev-spot">${eventSpotHTML()}</div>
     <div class="tap-hint" id="tap-hint">${S.tut < 5 ? t('tap_hint') : ico('tap')} <b id="tap-val">+${money(E.tapValue(S))}</b></div>
     <div class="tap-combo" id="combo" hidden><b id="combo-x">×1</b><span class="combo-lbl">${t('tap_combo')} <i id="combo-n">0</i></span><span class="combo-bar"><i id="combo-fill"></i></span></div>
@@ -652,13 +668,13 @@ function collectBub(btn) {
   syncTown(); updateHUD();
 }
 // Mynter som flyr fra et punkt på skjermen og opp til pengene øverst
-function coinsToHud(x, y, n = 3) {
-  const fx = $('#fx'), to = $('.hud-money .ico');
+function coinsToHud(x, y, n = 3, what = 'coin') {
+  const fx = $('#fx'), to = what === 'gem' ? $('#hud-gems').parentElement.querySelector('.ico') : $('.hud-money .ico');
   if (!fx || !to || !document.body.animate || reducedMotion() || fx.childElementCount > 40) return;
   const r = to.getBoundingClientRect(), dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y;
   for (let i = 0; i < n; i++) {
     const c = document.createElement('div');
-    c.className = 'coin-fly'; c.innerHTML = ico('coin'); c.style.left = x + 'px'; c.style.top = y + 'px';
+    c.className = 'coin-fly'; c.innerHTML = ico(what); c.style.left = x + 'px'; c.style.top = y + 'px';
     fx.appendChild(c);
     const sx = (Math.random() - 0.5) * 70, sy = -20 - Math.random() * 40;
     c.animate([{ transform: 'translate(-50%,-50%) scale(.5)' }, { transform: `translate(calc(-50% + ${sx}px),calc(-50% + ${sy}px)) scale(1)`, offset: 0.3 }, { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.7)` }], { duration: 620 + i * 55, easing: 'cubic-bezier(.4,0,.7,1)' }).onfinish = () => c.remove();
@@ -738,7 +754,7 @@ const RANK_GEMS = 3;
 function renderBase() {
   const era = ERAS[S.era];
   $('#scr-base').innerHTML = `${baseHeadHTML(era)}
-  <div class="base-line pad" id="base-line">${esc(L(era.goal))}</div>
+  <div class="base-line pad" id="base-line">${goalStripHTML()}</div>
   ${townHTML(era)}
   <div class="pad stack">
     <div class="card target-card" id="target-card">${targetCardHTML()}</div>
@@ -751,6 +767,159 @@ function renderBase() {
   const hq = $('#hq');
   hq.addEventListener('pointerdown', onTap);
   hq.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } });
+}
+
+// ---------------- OPPDRAG OG TROFEER ----------------
+// Linja under kapittelet viser oppdraget du er nærmest å bli ferdig med. Trykk på den for å se alle tre, eller for å hente belønningen.
+let goalsTab = 'missions', trophySel = '';
+const goalsOn = () => S.tut >= 5;
+const missionTxt = (m) => esc(G.missionText(S, m, getLang(), fmt, money));
+const goalNums = (m, p) => { const f = G.MISSION_BY_ID[m.id].cash ? money : fmt; return `${f(p.v)} / ${f(p.n)}`; };
+const pctTxt = (n) => `+${n} %`;
+function goalStripHTML() {
+  if (!goalsOn()) return `<span class="era-goal">${esc(L(ERAS[S.era].goal))}</span>`;
+  G.ensureMissions(S);
+  const i = G.topMission(S), m = S.missions.list[i];
+  if (!m) return '';
+  const p = G.missionProgress(S, m);
+  return `<button type="button" class="goal-strip${p.done ? ' done' : ''}" data-action="${p.done ? 'goal-claim' : 'goals'}" data-i="${i}" data-sig="${i}:${m.id}:${m.n}:${p.done ? 1 : 0}">
+    <i class="gs-fill" style="width:${(p.frac * 100).toFixed(1)}%"></i>${ico(p.done ? 'gift' : G.MISSION_BY_ID[m.id].ico)}<b class="gs-t">${missionTxt(m)}</b>
+    <span class="gs-n">${p.done ? t('goal_claim') : goalNums(m, p)}</span><span class="gs-r">${ico('gem')}${m.gems}</span></button>`;
+}
+// Bare det som har endret seg skrives på nytt, så linja kan trykkes på mens tallene løper
+function refreshGoalStrip() {
+  const box = $('#base-line'), strip = box && box.querySelector('.goal-strip');
+  if (!box || (!strip && !goalsOn())) return;
+  const i = G.topMission(S), m = S.missions.list[i];
+  if (!m) return;
+  const p = G.missionProgress(S, m);
+  if (!strip || strip.dataset.sig !== `${i}:${m.id}:${m.n}:${p.done ? 1 : 0}`) {
+    box.innerHTML = goalStripHTML();
+    const slot = $('#goals-slot');
+    if (slot) slot.innerHTML = goalsBtnHTML();
+    return;
+  }
+  if (p.done) return;
+  const w = (p.frac * 100).toFixed(1) + '%', txt = goalNums(m, p), fill = $('.gs-fill', strip), n = $('.gs-n', strip);
+  if (fill.style.width !== w) fill.style.width = w;
+  if (n.textContent !== txt) n.textContent = txt;
+}
+// Rund knapp på små skjermer, der det ikke er plass til linja
+function goalsBtnHTML() {
+  if (!goalsOn()) return '';
+  const n = G.missionsReady(S);
+  return `<button type="button" class="stage-btn goals-btn ${n ? 'ready' : ''}" data-action="goals" aria-label="${t('goals_title')}">${ico('target')}<span class="dot"></span></button>`;
+}
+// Sjekkes hvert sekund (ikke midt i en kamp): oppdrag som er klare, og nye trofeer
+function checkGoals() {
+  if (!goalsOn() || $('.battle')) return;
+  const ready = G.latchMissions(S);
+  if (ready.length) {
+    sfx.goalReady();
+    if (tab !== 'base' || modalCount) toast(t('goal_ready', { x: G.missionText(S, ready[0], getLang(), fmt, money) }), 'gold');
+  }
+  const fresh = G.checkTrophies(S);
+  if (fresh.length) trophyToast(fresh);
+  if (ready.length || fresh.length) { updateHUD(); persist(); }
+  if ($('.goals-modal') && goalsTab === 'missions') refreshGoalsModal();
+}
+function trophyToast(list) {
+  const x = list[list.length - 1], many = list.length > 1;
+  sfx.trophy();
+  toast('', 'trophy-toast', `<span class="tt-art">${trophyArt(x)}</span><span class="tt-txt"><small>${many ? t('trophy_many', { n: list.length }) : t('trophy_new')}</small><b>${esc(L(x.name))}</b><i>${t('trophy_gives', { p: pctTxt(list.length) })} · ${ico('gem')}${list.reduce((a, q) => a + G.TIER_GEMS[q.tier], 0)}</i></span>`, 3600);
+  const m = $('.goals-modal');
+  if (m && goalsTab === 'trophies') m.innerHTML = goalsHTML();
+}
+const fromEl = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+function claimGoal(i, btn) {
+  const at = btn ? fromEl(btn) : [innerWidth / 2, innerHeight / 2];
+  const res = G.claimMission(S, i);
+  if (!res) return;
+  sfx.goalClaim();
+  if (S.settings.vibrate) buzz(20);
+  floatText(at[0], at[1] - 8, `+${res.gems}`, 'ft-gem');
+  coinsToHud(at[0], at[1], Math.min(8, res.gems), 'gem');
+  if (res.crate) setTimeout(() => { sfx.fanfare(); toast(t('goal_chest_got', { c: L(C.CRATE_BY_ID[res.crate].name) }), 'gold'); }, 450);
+  updateHUD();
+  updateBadges();
+  persist();
+  const m = $('.goals-modal');
+  if (m) m.innerHTML = goalsHTML(i);
+  if (tab === 'base') { $('#base-line').innerHTML = goalStripHTML(); $('#base-line .goal-strip')?.classList.add('fresh'); $('#goals-slot').innerHTML = goalsBtnHTML(); }
+}
+function goGoal(i) {
+  const m = S.missions.list[i], go = m && G.MISSION_BY_ID[m.id].go;
+  if (!go) return;
+  $$('.goals-modal').forEach((x) => closeModal(x));
+  if (go === 'school') { armyView = 'school'; setTab('army'); return; }
+  if (go === 'army') armyView = 'units';
+  if (go === 'map') mapView = 'map';
+  if (m.id === 'crate') shopView = 'mine';
+  setTab(go);
+  const card = $(`[data-card="${go === 'build' ? 'b' : 'u'}:${m.arg}"]`);
+  if (card) { card.scrollIntoView({ block: 'center' }); card.classList.add('point'); setTimeout(() => card.classList.remove('point'), 1800); }
+}
+function goalsHTML(fresh = -1) {
+  const won = G.trophiesWon(S), ready = G.missionsReady(S);
+  return `<div class="modal-head"><h2 class="h2">${ico('target')} ${goalsTab === 'missions' ? t('goals_title') : t('trophies_title')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
+    <div class="mode-switch wide goals-tabs"><button type="button" class="${goalsTab === 'missions' ? 'on' : ''}" data-action="goals-tab" data-tab="missions">${t('goals_title')}${ready ? `<span class="n-dot">${ready}</span>` : ''}</button><button type="button" class="${goalsTab === 'trophies' ? 'on' : ''}" data-action="goals-tab" data-tab="trophies">${t('trophies_title')} ${won}/${G.TROPHIES.length}</button></div>
+    ${goalsTab === 'missions' ? missionsHTML(fresh) : trophiesHTML()}`;
+}
+function missionsHTML(fresh) {
+  const done = S.missions.done, step = done % G.CHEST_EVERY, next = done - step + G.CHEST_EVERY, left = next - done, wait = G.swapLeft(S);
+  return `<div class="goal-list">${S.missions.list.map((m, i) => {
+    const p = G.missionProgress(S, m), d = G.MISSION_BY_ID[m.id];
+    return `<div class="goal-card${p.done ? ' done' : ''}${i === fresh ? ' fresh' : ''}" data-goal="${i}"><span class="gc-ico">${ico(p.done ? 'gift' : d.ico)}</span>
+      <div class="gc-body"><b>${missionTxt(m)}</b><div class="ms"><div class="ms-fill" style="width:${(p.frac * 100).toFixed(1)}%"></div><span>${goalNums(m, p)}</span></div>
+        <div class="gc-row"><span class="gc-gems">${ico('gem')}${m.gems}</span>${p.done ? '' : `<button type="button" class="link-btn gc-swap" data-action="goal-swap" data-i="${i}" ${wait ? 'disabled' : ''}>${ico('swap')} ${t('goal_swap')}</button>`}</div></div>
+      ${p.done ? `<button type="button" class="btn btn-gold" data-action="goal-claim" data-i="${i}">${t('goal_claim')}</button>` : `<button type="button" class="btn btn-soft" data-action="goal-go" data-i="${i}">${t('goal_go')}</button>`}</div>`;
+  }).join('')}</div>
+  <p class="small muted center" id="swap-wait" ${wait ? '' : 'hidden'}>${t('goal_swap_wait', { t: clock(wait) })}</p>
+  <div class="goal-chest"><span class="gch-art">${A.crateArt(G.chestFor(next))}</span><div><b>${left === 1 ? t('goal_chest_1') : t('goal_chest', { n: left })}</b><span class="gch-seg">${Array.from({ length: G.CHEST_EVERY }, (_, k) => `<i class="${k < step ? 'on' : ''}"></i>`).join('')}</span><small>${t('goals_done', { n: fmt(done) })}</small></div></div>`;
+}
+function refreshGoalsModal() {
+  const wait = G.swapLeft(S), w = $('#swap-wait');
+  if (w) { w.hidden = !wait; w.textContent = t('goal_swap_wait', { t: clock(wait) }); }
+  S.missions.list.forEach((m, i) => {
+    const c = $(`.goal-card[data-goal="${i}"]`), p = G.missionProgress(S, m);
+    if (!c) return;
+    if (p.done !== c.classList.contains('done')) { $('.goals-modal').innerHTML = goalsHTML(); return; }
+    $('.ms-fill', c).style.width = (p.frac * 100).toFixed(1) + '%';
+    $('.ms span', c).textContent = goalNums(m, p);
+    const b = $('.gc-swap', c);
+    if (b) b.disabled = !!wait;
+  });
+}
+const secsTxt = (v) => duration(v);
+function trophyNums(x, p) { const f = x.cash ? money : x.secs ? secsTxt : fmt; return `${f(p.v)} / ${f(p.n)}`; }
+function trophiesHTML() {
+  const won = G.trophiesWon(S);
+  const sel = G.TROPHY_BY_ID[trophySel] || G.nearestTrophy(S) || G.TROPHIES[0];
+  const p = G.trophyProgress(S, sel), hide = sel.secret && !p.done;
+  return `<div class="tro-sel ${p.done ? 'won' : ''}"><span class="tro-big">${hide ? '<b>?</b>' : trophyArt(sel)}</span><div>
+      ${trophySel ? '' : `<div class="eyebrow">${t('trophy_next')}</div>`}<b>${hide ? t('trophy_secret') : esc(L(sel.name))}</b><p>${hide ? t('trophy_secret_hint') : esc(L(sel.desc))}</p>
+      ${p.done ? `<small>${ico('check')} ${t('trophy_won_at', { d: new Date(S.trophies[sel.id]).toLocaleDateString(getLang() === 'nb' ? 'nb-NO' : 'en-US', { day: 'numeric', month: 'short', year: 'numeric' }) })}</small>` : hide ? '' : `<div class="ms"><div class="ms-fill" style="width:${(p.frac * 100).toFixed(1)}%"></div><span>${trophyNums(sel, p)}</span></div>`}</div></div>
+    <p class="tro-sum">${t('trophy_sum', { a: won, b: G.TROPHIES.length, p: pctTxt(won) })}</p>
+    <div class="tro-cab">${G.TROPHIES.map((x) => { const q = G.trophyProgress(S, x), h = x.secret && !q.done; return `<button type="button" class="tro t${x.tier}${q.done ? ' won' : ''}${x.id === sel.id ? ' sel' : ''}" data-action="trophy" data-id="${x.id}" aria-label="${h ? t('trophy_secret') : esc(L(x.name))}">${h ? '<span class="tro-q">?</span>' : trophyArt(x)}${q.done || h ? '' : `<i class="tro-bar"><i style="width:${(q.frac * 100).toFixed(0)}%"></i></i>`}</button>`; }).join('')}</div>`;
+}
+function openGoals(which = 'missions') {
+  goalsTab = which;
+  trophySel = '';
+  G.ensureMissions(S);
+  $$('.goals-modal').forEach((x) => closeModal(x));
+  openModal(goalsHTML(), 'goals-modal');
+}
+function pickTrophy(id) {
+  trophySel = id;
+  sfx.tab();
+  const m = $('.goals-modal'), top = $('.tro-cab', m)?.scrollTop || 0;
+  m.innerHTML = goalsHTML();
+  $('.tro-cab', m).scrollTop = top;
+}
+function trophyCardHTML() {
+  const won = G.trophiesWon(S), last = G.TROPHIES.filter((x) => S.trophies[x.id]).sort((a, b) => S.trophies[b.id] - S.trophies[a.id]).slice(0, 5);
+  return `<button type="button" class="card tro-card" data-action="trophies"><span class="tc-head2"><b>${ico('trophy')} ${t('trophies_title')}</b><span>${won}/${G.TROPHIES.length} ›</span></span>
+    ${last.length ? `<span class="tro-row">${last.map((x) => `<span>${trophyArt(x)}</span>`).join('')}</span>` : ''}<small>${t('trophy_sum', { a: won, b: G.TROPHIES.length, p: pctTxt(won) })}</small></button>`;
 }
 
 // ---------------- POWERUPS I HOVEDKVARTERET ----------------
@@ -921,6 +1090,7 @@ function onTap(e) {
   }
   if (r.tier > comboShownTier) {
     comboShownTier = r.tier;
+    E.bump(S, 'combo' + r.tier);
     const b = hq.getBoundingClientRect();
     floatText(b.left + b.width / 2, b.top + 10, t('combo_up', { m: multTxt(r.mult / (r.crit === 2 ? E.CRIT.megaMult : r.crit ? E.CRIT.mult : 1)) }), 'ft-combo');
     sfx.comboUp(r.tier);
@@ -1863,6 +2033,7 @@ function showBattle(r, prep) {
   const pre = boss ? BOSS_PRE_MS : PRE_MS;
   const ov = document.createElement('div');
   ov.className = 'battle live' + (scene.space ? ' space' : '') + (boss ? ' bossfight' : '');
+  ov.dataset.song = boss ? 'boss' : r.era >= 5 ? 'space' : 'battle';
   // troppene i hver korridor, sterkeste type først
   const armyFx = C.equippedSkin(S, 'army').fx || '';
   const mine = prep.lanes.map((ln, l) => {
@@ -1902,6 +2073,7 @@ function showBattle(r, prep) {
     </div>
   </div>`;
   $('#overlay-root').appendChild(ov);
+  music();
   const meFill = $('.bbar.me .bbar-fill', ov), foeFill = $('.bbar.foe .bbar-fill', ov);
   const field = $('.battlefield', ov), targets = $('.targets', ov), sayEl = $('.boss-say', ov);
   const warnEl = $('.warn', ov), warnTxt = $('.warn-txt', ov), warnBar = $('.warn-bar span', ov);
@@ -2113,6 +2285,7 @@ function showBattle(r, prep) {
     if (ph <= st.phase || p >= 1) return;
     st.phase = ph;
     fx.boss.roar();
+    musicTempo(ph === 3 ? 1.12 : 1.05); // musikken skynder seg når sjefen blir sint
     if (ph === 3) { fx.boss.rage(1); ov.classList.add('enraged'); }
     bossSay(ph === 3 ? 'p3' : 'p2');
     sfx.roar(boss.id);
@@ -2131,6 +2304,7 @@ function showBattle(r, prep) {
     warnEl.hidden = true;
     ov.classList.remove('enraged');
     ov.classList.add('ending');
+    music();
     const res = E.resolveBattle(S, prep, perf);
     if (!res) { ov.remove(); modalCount = Math.max(0, modalCount - 1); renderTab(); return; }
     Object.assign(res, { hits: st.hits, arty: st.arty, bestCombo: st.bestCombo, blocked: st.blocked, specials: st.blocked + st.missed });
@@ -2312,6 +2486,7 @@ function battleDone(btn) {
   ov?.remove();
   modalCount = Math.max(0, modalCount - 1);
   selected = null;
+  music();
   if (eraDone) { showEraComplete(); return; }
   renderTab();
   updateHUD();
@@ -2408,7 +2583,7 @@ function showEraComplete() {
   const unlocks = [...BUILDINGS, ...UNITS].filter((it) => it.era === S.era + 1);
   const m = openModal(`<div class="modal-mascot">${A.mascot()}</div>
     <h2 class="big-title">${esc(L(cur.won))}</h2>
-    <p class="result-reward gems center-row">${ico('gem')} ${t('gems_won', { n: E.gemsForEra(S.era) })} · ${ico('medal')} ${t('medals_won', { n: 5 })} · ${ico('crate')} 1 × ${esc(L(C.CRATE_BY_ID.gold.name))}</p>
+    <p class="result-reward gems center-row">${ico('gem')} ${t('gems_won', { n: E.gemsForEra(S.era) })} · ${ico('medal')} ${medalsTxt(5)} · ${ico('crate')} 1 × ${esc(L(C.CRATE_BY_ID.gold.name))}</p>
     <p class="speech">${esc(L(next.intro))}</p>
     <div class="unlock-title">${t('era_unlocked')}</div>
     <div class="unlock-grid">${unlocks.map((it) => `<div class="unlock"><div class="unlock-art">${itemArt(it)}</div><span>${esc(L(it.name))}</span></div>`).join('')}</div>
@@ -2512,6 +2687,7 @@ function showSettings() {
   const canInstall = !standalone && !window.claude && window.top === window.self;
   openModal(`<div class="modal-head"><h2 class="h2">${t('settings')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
     <div class="set-row"><span>${ico(S.settings.sound ? 'sound' : 'mute')} ${t('sound')}</span><button type="button" class="toggle ${S.settings.sound ? 'on' : ''}" data-action="toggle" data-key="sound" aria-pressed="${S.settings.sound}">${S.settings.sound ? t('on') : t('off')}</button></div>
+    <div class="set-row"><span>${ico('note')} ${t('music')}</span><button type="button" class="toggle ${S.settings.music ? 'on' : ''}" data-action="toggle" data-key="music" aria-pressed="${S.settings.music}">${S.settings.music ? t('on') : t('off')}</button></div>
     <div class="set-row"><span>${ico('vibrate')} ${t('vibration')}</span><button type="button" class="toggle ${S.settings.vibrate ? 'on' : ''}" data-action="toggle" data-key="vibrate" aria-pressed="${S.settings.vibrate}">${S.settings.vibrate ? t('on') : t('off')}</button></div>
     <div class="set-row"><span>${ico('globe')} ${t('language')}</span><div class="lang-row"><button type="button" class="chip ${getLang() === 'nb' ? 'on' : ''}" data-action="lang" data-lang="nb">Norsk</button><button type="button" class="chip ${getLang() === 'en' ? 'on' : ''}" data-action="lang" data-lang="en">English</button></div></div>
     <label class="field-label" for="rename">${t('village_name')}</label>
@@ -3007,8 +3183,8 @@ async function buyProduct(id) {
 
 // ----- reklame -----
 let adSoundWas = null;
-function onAdStart() { adSoundWas = S ? S.settings.sound : null; setSound(false); M.gameplayStop(); }
-function onAdEnd() { if (adSoundWas !== null) setSound(adSoundWas); adSoundWas = null; M.gameplayStart(); }
+function onAdStart() { adSoundWas = S ? S.settings.sound : null; setSound(false); muteMusic(true); M.gameplayStop(); }
+function onAdEnd() { if (adSoundWas !== null) setSound(adSoundWas); adSoundWas = null; muteMusic(false); M.gameplayStart(); }
 // Belønningsvideoer krever alltid en reklame, også for dem som har kjøpt reklamefri
 // (reklamefri fjerner bare mellomreklamen).
 async function watchAd(placement, reward) {
@@ -3214,6 +3390,7 @@ function renderTop() {
         <button type="button" class="${topView === 'friends' ? 'on' : ''}" data-action="topview" data-view="friends">${t('top_friends')}</button>
         <button type="button" class="${topView === 'global' ? 'on' : ''}" data-action="topview" data-view="global">${t('top_global')}</button>
       </div></div>
+    ${trophyCardHTML()}
     <div class="card profile-card">
       <div class="profile-row"><div class="avatar">${miniGeneral()}</div>
         <div class="profile-info"><b>${A.flagSvg('row-flag')}${esc(S.name)}${pBadge(S.prestige)}</b><span>${st.signedIn ? t('signed_in_with', { p: providerName(st.provider) }) : t('playing_as_guest')}</span></div>
@@ -3337,15 +3514,18 @@ function socialSettingsHTML() {
 const DEV_SOUNDS = [
   ['Skudd', [...UNITS.map((u) => 'gun:' + u.id), 'gun:foe']],
   ['Kamp', ['hit', 'pew', 'boom', 'alarm', 'shield', 'shieldUp', 'laser', 'nuts', 'bribe', 'star:1', 'star:3', 'march', 'victory', 'defeat', 'fanfare']],
+  ['Musikk (trykk igjen for å stoppe)', SONG_IDS.map((id) => 'song:' + id)],
+  ['Sjefene', [...Object.values(BOSSES).map((b) => 'roar:' + b.id), 'toss', 'whistle', 'launch']],
   ['Kasser', ['crateShake', 'crateOpen', 'reveal:0', 'reveal:1', 'reveal:2', 'reveal:3', 'reveal:4', 'equip', 'swish', 'crate']],
-  ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire']],
+  ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire', 'bubble:1', 'build', 'rankUp', 'goalReady', 'goalClaim', 'trophy']],
   ['Grensesnitt', ['click', 'tab', 'pop', 'whoosh', 'buy', 'recruit', 'coin', 'nope', 'milestone', 'warn']],
 ];
 const soundLabel = (k) => { const [a, b] = k.split(':'); return a === 'gun' ? (b === 'foe' ? 'Fiende' : L(UNIT_BY_ID[b].name)) : b ? `${a} ${b}` : a; };
 function playSound(k) {
   const [a, b] = k.split(':');
-  if (!sfx[a]) return;
   unlockAudio();
+  if (a === 'song') { devSong = devSong === b ? '' : b; music(); return; }
+  if (!sfx[a]) return;
   sfx[a](b === undefined ? undefined : b === 'mega' ? true : /^\d+$/.test(b) ? Number(b) : b);
 }
 function devInfoHTML() {
@@ -3363,9 +3543,9 @@ function devPanelHTML() {
   return `<div class="modal-head"><h2 class="h2">${ico('wrench')} ${t('dev_title')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
     <div class="dev-info" id="dev-info">${devInfoHTML()}</div>
     ${sec('Ressurser', btn('money1h', '+1 time inntekt') + btn('money1d', '+1 døgn inntekt') + btn('gems', '+1000 edelstener') + btn('medals', '+10 medaljer') + btn('crates', '+3 av hver kasse') + btn('pus', 'Alle powerups ×3') + btn('skins', 'Alle skins') + btn('tapmax', 'Maks trykk-kraft'))}
-    ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå'))}
+    ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
     ${sec('Kapittel', ERAS.map((e, i) => btn('era', `${i + 1}. ${esc(L(e.name))}`, ` data-n="${i}"`)).join('') + btn('winall1', 'Ta alle unntatt én') + btn('finishera', 'Fullfør kapittelet') + btn('prestige', 'Klar for prestisje') + btn('prestigeplus', 'Prestisje +1'))}
-    ${sec('Basen', `<select id="dev-ev" class="dev-select" aria-label="Hendelse">${EV.EVENTS.map((x) => `<option value="${x.id}">${esc(L(x.title))}</option>`).join('')}</select>` + btn('event', 'Start hendelsen') + btn('eventrnd', 'Tilfeldig hendelse') + btn('daily', 'Daglig bonus igjen') + btn('daily7', 'Dag 7 i dag') + btn('crate', 'Forsyningskasse') + btn('quip', 'Generalen sier noe') + btn('combo', 'Kombo ×3') + btn('crit', 'Neste trykk: kritisk') + btn('mega', 'Neste trykk: mega') + btn('away1', 'Borte i 1 time') + btn('away8', 'Borte i 8 timer'))}
+    ${sec('Basen', `<select id="dev-ev" class="dev-select" aria-label="Hendelse">${EV.EVENTS.map((x) => `<option value="${x.id}">${esc(L(x.title))}</option>`).join('')}</select>` + btn('event', 'Start hendelsen') + btn('eventrnd', 'Tilfeldig hendelse') + btn('daily', 'Daglig bonus igjen') + btn('daily7', 'Dag 7 i dag') + btn('crate', 'Forsyningskasse') + btn('quip', 'Generalen sier noe') + btn('combo', 'Kombo ×3') + btn('crit', 'Neste trykk: kritisk') + btn('mega', 'Neste trykk: mega') + btn('away1', 'Borte i 1 time') + btn('away8', 'Borte i 8 timer') + btn('goalsdone', 'Oppdragene er klare') + btn('trophies', 'Alle trofeer'))}
     ${sec('Generaler', C.GENERALS.map((g) => btn('gen', esc(L(g.name)), ` data-g="${g.id}"`)).join(''))}
     ${sec('Reklame', btn('adinter', 'Vis mellomreklame') + btn('adreward', 'Vis belønningsreklame') + btn('adfree', S.adFree ? 'Reklamefri: på' : 'Reklamefri: av') + btn('adreset', 'Nullstill reklametidtakere'))}
     <div class="dev-sec"><b>Lyd</b><div class="dev-audio"><span>Status: <b id="dev-astate">${audioState()}</b></span><span class="dev-meter"><i id="dev-level"></i></span>${btn('unlock', 'Lås opp lyd')}</div>
@@ -3378,7 +3558,7 @@ function devPanelHTML() {
 function openDevPanel() {
   if (!devOn) return;
   $$('.dev-modal').forEach((x) => closeModal(x));
-  openModal(devPanelHTML(), 'dev-modal');
+  openModal(devPanelHTML(), 'dev-modal', () => { devSong = ''; music(); });
 }
 function refreshDevPanel() {
   const md = $('.dev-modal');
@@ -3480,6 +3660,9 @@ function devAction(id, btn) {
       if (E.eraComplete(S) && !S.finished) { close = true; setTimeout(showEraComplete, 120); }
       break;
     }
+    case 'bossfight': { const b = regionsOfEra(S.era).find((r) => bossOf(r.id)); delete S.conquered[b.id]; S.finished = false; devArmy(b.id, 1.6); close = true; setTimeout(() => startBattle(b.id), 150); break; }
+    case 'goalsdone': S.missions.list.forEach((m) => { m.ok = 1; }); close = true; setTab('base'); break;
+    case 'trophies': for (const x of G.TROPHIES) S.trophies[x.id] = S.trophies[x.id] || Date.now(); break;
     case 'era': devEra(Number(btn.dataset.n)); break;
     case 'winall1': { const rs = regionsOfEra(S.era); rs.slice(0, rs.length - 1).forEach((r) => { S.conquered[r.id] = true; }); break; }
     case 'finishera': regionsOfEra(S.era).forEach((r) => { S.conquered[r.id] = true; }); close = true; setTimeout(showEraComplete, 120); break;
@@ -3711,15 +3894,15 @@ function tapBurst(x, y, n = 3, kind = 'coin') {
     setTimeout(() => c.remove(), 700);
   }
 }
-function toast(text, kind = '') {
+function toast(text, kind = '', html = '', ms = 2300) {
   const root = $('#toasts');
   const el = document.createElement('div');
   el.className = 'toast ' + kind;
-  el.textContent = text;
+  if (html) el.innerHTML = html; else el.textContent = text;
   root.appendChild(el);
   while (root.childElementCount > 3) root.firstElementChild.remove();
-  setTimeout(() => el.classList.add('out'), 2300);
-  setTimeout(() => el.remove(), 2700);
+  setTimeout(() => el.classList.add('out'), ms);
+  setTimeout(() => el.remove(), ms + 400);
 }
 
 // ---------------- forsyningskasser ----------------
@@ -3810,6 +3993,7 @@ function updateLive() {
     const tb = $('[data-action="buytap"]');
     if (tb && S.tapLevel < E.TAP_MAX) tb.classList.toggle('cant', S.money < E.tapCost(S.tapLevel));
     updatePuLive();
+    refreshGoalStrip();
     townTick(performance.now());
     const bw = $('#boost-wrap');
     if (bw) { const bs = E.adBoostActive(S) ? Math.ceil((S.adBoostUntil - Date.now()) / 1000) : -1; if (bs !== lastSig.boost) { lastSig.boost = bs; bw.innerHTML = boostCardHTML(); } }
@@ -3839,6 +4023,8 @@ function frame(now) {
       if (!NOAUTO && EV.eventDue(S)) { EV.startEvent(S); persist(); onEventSpawn(); }
       if (tab === 'base') { updateEvBuffs(); maybeQuip(now); maybeAutoDaily(); }
       if (devOn) updateDevLive();
+      checkGoals();
+      music();
       updateBadges();
       if (S.tut === 2) updateTutorial();
       const gone = PU.expirePowerups(S);
@@ -3912,6 +4098,7 @@ function onAction(e) {
       const k = btn.dataset.key;
       S.settings[k] = !S.settings[k];
       if (k === 'sound') setSound(S.settings.sound);
+      if (k === 'music') { setMusic(S.settings.music); music(); }
       btn.classList.toggle('on', S.settings[k]);
       btn.textContent = S.settings[k] ? t('on') : t('off');
       btn.setAttribute('aria-pressed', S.settings[k]);
@@ -4078,6 +4265,13 @@ function onAction(e) {
     case 'citizen': pokeCitizen(btn); break;
     case 'ev-answer': answerEvent(btn); break;
     case 'daily-open': openDaily(); break;
+    case 'goals': sfx.tab(); openGoals('missions'); break;
+    case 'trophies': sfx.tab(); openGoals('trophies'); break;
+    case 'goals-tab': goalsTab = btn.dataset.tab; trophySel = ''; sfx.tab(); $('.goals-modal').innerHTML = goalsHTML(); break;
+    case 'goal-claim': claimGoal(Number(btn.dataset.i), btn); break;
+    case 'goal-go': goGoal(Number(btn.dataset.i)); break;
+    case 'goal-swap': if (G.swapMission(S, Number(btn.dataset.i))) { sfx.swish(); persist(); $('.goals-modal').innerHTML = goalsHTML(Number(btn.dataset.i)); refreshGoalStrip(); } break;
+    case 'trophy': pickTrophy(btn.dataset.id); break;
     case 'daily-claim': claimDaily(btn, 1); break;
     case 'daily-claim2': watchAd('daily_double', () => claimDaily(btn, 2)); break;
     case 'ad-revive': {
@@ -4103,6 +4297,7 @@ function onAction(e) {
 }
 
 function onVisibility() {
+  pauseAudio(document.hidden);
   if (!S) return;
   if (document.hidden) { persist(); social()?.submit(true).catch?.(() => {}); return; }
   const away = (Date.now() - (S.lastSeen || Date.now())) / 1000;
@@ -4144,6 +4339,7 @@ function boot(hotData) {
     for (const [lvl, ids] of Object.entries(C.PRESTIGE_SKINS)) for (const id of ids) if ((S.prestige || 0) >= Number(lvl) && !S.skins.owned[id]) S.skins.owned[id] = Date.now();
     applySkins();
     setSound(S.settings.sound);
+    setMusic(S.settings.music);
     setTab('base');
     updateHUD();
     checkOffline();
@@ -4170,9 +4366,13 @@ function boot(hotData) {
       combo: (n) => { combo = n; lastTapAt = performance.now(); updateCombo(); },
       town: () => { town.seen = null; town.seenKey = ''; town.off = 0; town.sel = ''; town.bubs = {}; }, // glem hva som sto i byen (tester)
       income: () => E.incomePerSec(S),
+      lang: (l) => { S.settings.lang = l; setLang(l); renderShellText(); renderTab(); },
+      goals: () => ({ list: S.missions.list, done: S.missions.done, trophies: Object.keys(S.trophies) }),
+      goalDone: () => { S.missions.list.forEach((m) => { m.ok = 1; }); checkGoals(); },
       gen: (g) => { S.general = g; applySkins(); renderTab(); },
       quip: () => { nextQuip = 0; maybeQuip(performance.now()); return $('#gen-say')?.textContent; },
       sounds: () => ({ ...played }),
+      music: () => musicState(),
       // start en kamp direkte: styrken settes til power × det området krever, fordelt på de beste troppetypene
       fight: (id, power = 1) => { const e = devArmy(id, power); if (e) return e; startBattle(id); return null; },
       field: () => battleFx && battleFx.counts,

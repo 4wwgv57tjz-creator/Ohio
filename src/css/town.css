@@ -27,16 +27,15 @@
 .bh-seg i.boss { flex: none; display: grid; place-items: center; width: 17px; height: 17px; background: none; border: 0; opacity: 0.4; filter: grayscale(1); }
 .bh-seg i.boss.on { opacity: 1; filter: none; }
 .bh-seg i.boss .ico { width: 17px; height: 17px; }
-.bh-more { display: block; font-size: 11px; font-weight: 700; line-height: 1.1; color: var(--blue); }
-.base-line { min-height: 20px; margin-top: 5px; font-size: 13.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bh-more { display: block; white-space: nowrap; font-size: 11px; font-weight: 700; line-height: 1.1; color: var(--blue); }
 #app.space .era-title { color: var(--gold); }
 #app.space .bh-prog .bh-n { color: var(--ink); }
-#app.space .bh-title .eyebrow, #app.space .base-line { color: #fff; }
+#app.space .bh-title .eyebrow, #app.space .era-goal { color: #fff; }
 
 /* ---------- scenen ---------- */
 .stage-wrap { position: relative; }
 .stage {
-  --stage-h: clamp(226px, calc(100cqh - 226px), 392px);
+  --stage-h: clamp(226px, calc(100cqh - 244px), 392px);
   --z: 1; /* størrelsen på byen, regnes ut fra skjermen i setupTown() */
   --hq-w: calc(234px * var(--z));
   position: relative;

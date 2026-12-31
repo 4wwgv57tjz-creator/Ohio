@@ -1132,6 +1132,7 @@ const ICONS = {
   check: `<circle cx="12" cy="12" r="10" fill="#4fb843" ${st(2)}/><path d="M7 12.5l3.4 3.4L17 9" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   star: `<path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z" fill="#ffd23f" ${st(1.8)}/>`,
   sound: `<path d="M4 9h4l5-4v14l-5-4H4z" fill="#8fd3ff" ${st(2)}/><path d="M16 8.5q2 3.5 0 7M18.5 6q4 6 0 12" fill="none" ${st(2)}/>`,
+  note: `<path d="M9 17.5V5.5l11-2.3v12" fill="none" ${st(2.4)}/><path d="M9 8.8l11-2.3" ${st(2.4)}/><ellipse cx="6.3" cy="17.8" rx="3.3" ry="2.6" fill="#ff8ab5" ${st(1.8)}/><ellipse cx="17.3" cy="15.4" rx="3.3" ry="2.6" fill="#ff8ab5" ${st(1.8)}/>`,
   mute: `<path d="M4 9h4l5-4v14l-5-4H4z" fill="#c4cddb" ${st(2)}/><path d="M16 9l5 6M21 9l-5 6" ${st(2.2)}/>`,
   close: `<path d="M6 6l12 12M18 6L6 18" stroke="${INK}" stroke-width="3.4" stroke-linecap="round"/>`,
   crate: `<path d="M5 3q7-4 14 0" fill="#ff8a65" ${st(1.6)}/><path d="M5 3l5 7M19 3l-5 7M12 1v9" stroke="${INK}" stroke-width="1.2"/><rect x="6" y="10" width="12" height="11" rx="1.6" fill="#d39a5b" ${st(2)}/><path d="M6 10l12 11M18 10L6 21" stroke="#9b6a36" stroke-width="1.6"/>`,
