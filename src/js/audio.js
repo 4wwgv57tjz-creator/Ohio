@@ -225,6 +225,9 @@ export const sfx = {
   drop() { tone(1400, 0.6, { type: 'sine', vol: 0.06, slide: -900 }); },
   powerup() { tone(300, 0.35, { type: 'sine', vol: 0.15, slide: 900 }); tone(1319, 0.2, { type: 'triangle', vol: 0.13, delay: 0.32 }); sparkle(4, 0.4); },
   expire() { [784, 659, 523].forEach((f, i) => tone(f, 0.1, { type: 'triangle', vol: 0.1, delay: i * 0.1 })); },
+  // flagget plantes i et nytt område, og fyrverkeri over byen
+  flag() { tone(260, 0.16, { type: 'triangle', vol: 0.3, slide: -150 }); burst(0.07, { vol: 0.8, freq: 1500, q: 0.7 }); [784, 1175].forEach((f, i) => tone(f, 0.14, { type: 'square', vol: 0.1, delay: 0.09 + i * 0.09 })); sweep(0.3, { vol: 0.16, from: 1200, to: 3600, delay: 0.1 }); },
+  firework(i = 0) { tone(560 + (i % 3) * 90, 0.36, { type: 'sine', vol: 0.07, slide: 1500, attack: 0.05 }); burst(0.32, { vol: 0.75, freq: 1500, q: 0.5, delay: 0.37 }); for (let k = 0; k < 7; k++) burst(0.03, { vol: 0.32, freq: 4600 + Math.random() * 3400, q: 2, delay: 0.46 + Math.random() * 0.45 }); },
   // ----- kamp -----
   hit() { noise(0.08, { vol: 0.3, freq: 1800 }); tone(180, 0.1, { type: 'sine', vol: 0.25, slide: -80 }); },
   shield() { tone(523, 0.3, { type: 'triangle', vol: 0.15, slide: 260 }); tone(784, 0.35, { type: 'triangle', vol: 0.12, slide: 390, delay: 0.04 }); sparkle(4, 0.12); },

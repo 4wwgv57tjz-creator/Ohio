@@ -208,3 +208,8 @@ button.spot { cursor: pointer; }
   .spot.sale.can .spot-sign, .coin-bub, .spot.fresh .bld.last, .town-panel, .village-sign.bump { animation: none !important; }
   .puff { display: none; }
 }
+
+/* fyrverkeri over byen etter en seier */
+.fireworks { position: absolute; inset: 0; z-index: 4; overflow: hidden; pointer-events: none; }
+.fireworks i, .fireworks b { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; will-change: transform; }
+.fireworks b { width: 10px; height: 18px; border-radius: 5px 5px 2px 2px; }

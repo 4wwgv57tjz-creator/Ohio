@@ -9,6 +9,7 @@
   --gold: #ffd23f;
   --gold-deep: #f0a91c;
   --green: #3fbf3f;
+  --green-btn: #30a83b; /* litt mørkere, så hvit tekst er lett å lese */
   --green-deep: #2a9a2f;
   --red: #ef4f5a;
   --red-deep: #c53441;
@@ -311,7 +312,7 @@ main { flex: 1; position: relative; min-height: 0; }
   min-width: 88px;
   min-height: 58px;
   padding: 6px 8px;
-  background: var(--green);
+  background: var(--green-btn);
   color: #fff;
   border: 3px solid var(--ink);
   border-radius: 16px;
@@ -725,7 +726,10 @@ main { flex: 1; position: relative; min-height: 0; }
 .btn-ad .ico { width: 22px; height: 22px; }
 .btn-ad:disabled { filter: grayscale(1); opacity: 0.55; }
 .section-title { font-family: var(--font-display); font-size: 20px; letter-spacing: 0.5px; margin: 6px 0 -4px; padding-top: 3px; }
-#app.space .section-title { color: var(--ink); }
+/* tekst rett på himmelen i kapitlene med mørk himmel: himmelen går fra mørk til lys, så teksten må tåle begge deler */
+#app.space .section-title { color: #fff; -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
+#app.space .field-label { color: #fff; -webkit-text-stroke: 3.5px var(--ink); paint-order: stroke fill; }
+#app.space .school-intro, #app.space .school-foot, #app.space .pity-note, #app.space .demo-note, #app.space .gen-note, #app.space .board > .muted { padding: 6px 12px; background: rgba(255, 255, 255, 0.88); border-radius: 12px; color: var(--ink); }
 .offer-list, .crate-list { display: flex; flex-direction: column; gap: 10px; }
 .offer, .crate-card {
   display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 10px; align-items: center;
@@ -778,7 +782,7 @@ main { flex: 1; position: relative; min-height: 0; }
 .gem-ico { width: 40px; height: 40px; }
 .gem-ico svg { width: 100%; height: 100%; }
 .gem-pack b { font-family: var(--font-display); font-weight: 400; font-size: 22px; padding-top: 3px; }
-.gem-price { padding: 3px 12px; background: var(--green); color: #fff; border: 2.5px solid var(--ink); border-radius: 999px; font-weight: 700; font-size: 14px; }
+.gem-price { padding: 3px 12px; background: var(--green-btn); color: #fff; border: 2.5px solid var(--ink); border-radius: 999px; font-weight: 700; font-size: 14px; }
 
 /* skins */
 .r-common { --rc: #9aa3b5; --rc2: #eef0f5; }

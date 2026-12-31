@@ -199,6 +199,7 @@ function setTab(name) {
   $$('.screen').forEach((s) => { s.hidden = s.id !== 'scr-' + name; });
   if (name === 'build') S.seenBuild = S.era;
   if (name === 'army') S.seenArmy = S.era;
+  if (name === 'shop') S.seenShop = Date.now();
   renderTab();
   $('#scr-' + name).scrollTop = 0;
   updateTutorial();
@@ -208,7 +209,7 @@ function renderTab() {
   lastSig = {};
   if (tab === 'base') renderBase();
   else if (tab === 'build') renderList('b');
-  else if (tab === 'army') { if (armyView === 'school') renderSchool(); else renderList('u'); }
+  else if (tab === 'army') { if (armyView === 'school') { S.seenMedals = S.medals || 0; renderSchool(); } else renderList('u'); }
   else if (tab === 'shop') renderShop();
   else if (tab === 'top') renderTop();
   else renderMap();
@@ -231,10 +232,11 @@ function updateBadges() {
   const canWin = !S.finished && regionsOfEra(S.era).some((r) => !S.conquered[r.id] && E.chanceFor(S, r) >= 1);
   $('#tab-map .badge').hidden = !canWin;
   $('#tab-build .badge').hidden = !(S.era > 0 && (S.seenBuild ?? 0) < S.era);
-  const canSpend = DOCTRINES.some((d) => E.docLevel(S, d.id) < DOC_MAX && (S.medals || 0) >= docCost(E.docLevel(S, d.id)));
+  // en prikk betyr noe nytt siden sist du var innom: medaljer du ikke har sett på, eller en gratis kasse som er blitt klar
+  const canSpend = (S.medals || 0) > (S.seenMedals || 0) && DOCTRINES.some((d) => E.docLevel(S, d.id) < DOC_MAX && (S.medals || 0) >= docCost(E.docLevel(S, d.id)));
   $('#tab-army .badge').hidden = !((S.era > 0 && (S.seenArmy ?? 0) < S.era) || canSpend);
-  const freeCrate = Date.now() >= (S.ads.freeCrateAt || 0) && M.adsEnabled();
-  $('#tab-shop .badge').hidden = !(S.tut >= 5 && (freeCrate || C.cratesOwned(S) > 0 || (S.gems || 0) >= C.CRATES[0].price));
+  const freeAt = S.ads.freeCrateAt || 1, freeCrate = M.adsEnabled() && Date.now() >= freeAt && (S.seenShop || 0) < freeAt;
+  $('#tab-shop .badge').hidden = !(S.tut >= 5 && (freeCrate || C.cratesOwned(S) > 0));
 }
 
 // ---------------- BASE ----------------
@@ -1514,7 +1516,7 @@ function geoMapSVG(i) {
     const big = g.b[2] - g.b[0] > m.w * 0.13 && g.b[3] - g.b[1] > m.w * 0.06;
     const [x, y] = g.l;
     const name = isHome ? (i === 0 ? S.name : '') : L(r.name);
-    if (o) labels += `<g class="pin" transform="translate(${x} ${y - (big && name ? 26 : 0)})">${A.burgee(-6, -20, 1.25)}<path d="M-6 -20v26" stroke="#2b2350" stroke-width="3"/></g>`;
+    if (o) labels += `<g class="pin" transform="translate(${x} ${y - (big && name ? 26 : 0)})"><g class="flag-in" data-flag="${id}">${A.burgee(-6, -20, 1.25)}<path d="M-6 -20v26" stroke="#2b2350" stroke-width="3"/></g></g>`;
     else if (!isHome) labels += `<g class="pin" transform="translate(${x} ${y - (big ? 30 : 0)})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 17, bossOf(r.id))}</g>`;
     if (big && name) labels += `<text x="${x}" y="${y + 12}" text-anchor="middle" class="map-label">${esc(name)}</text>`;
   }
@@ -1545,7 +1547,7 @@ function spaceMapSVG(i) {
   for (let k = 0; k < 90; k++) stars += `<circle cx="${(seeded(k) * W).toFixed(0)}" cy="${(seeded(k + 500) * H).toFixed(0)}" r="${(1 + seeded(k + 900) * 2.6).toFixed(1)}" fill="#fff" opacity="${(0.35 + seeded(k + 77) * 0.6).toFixed(2)}"/>`;
   const pts = [home.pos, ...regs.map((r) => r.pos)];
   const route = 'M' + pts.map((p) => p.join(' ')).join('L');
-  const flag = (size) => `<g transform="translate(${size * 0.4} ${-size * 0.5})">${A.burgee(0, -10, 1.3)}<path d="M0 -10v30" stroke="#2b2350" stroke-width="3"/></g>`;
+  const flag = (size, id) => `<g transform="translate(${size * 0.4} ${-size * 0.5})"><g class="flag-in" data-flag="${id}">${A.burgee(0, -10, 1.3)}<path d="M0 -10v30" stroke="#2b2350" stroke-width="3"/></g></g>`;
   const node = (pos, size, kindName, cls, id, label, sub) => `<g class="node ${cls}" ${id ? `data-id="${id}"` : ''} transform="translate(${pos[0]} ${pos[1]})">
     <circle r="${size * 0.62}" class="node-hit"/>
     ${cls.includes('sel') ? `<circle r="${size * 0.62 + 10}" class="node-ring"/>` : ''}
@@ -1553,10 +1555,10 @@ function spaceMapSVG(i) {
     <text y="${size * 0.62 + 34}" text-anchor="middle" class="map-label space-label">${esc(label)}</text>
     ${sub}
   </g>`;
-  let nodes = node(home.pos, home.size, home.planet, `${homeOwn ? 'own' : ''}${selected === era.home ? ' sel' : ''}`, era.home, L(home.name), homeOwn ? flag(home.size) : '');
+  let nodes = node(home.pos, home.size, home.planet, `${homeOwn ? 'own' : ''}${selected === era.home ? ' sel' : ''}`, era.home, L(home.name), homeOwn ? flag(home.size, era.home) : '');
   for (const r of regs) {
     const own = kind === 'past' || S.conquered[r.id];
-    const sub = own ? flag(r.size) : `<g class="pin" transform="translate(${r.size * 0.5} ${-r.size * 0.45})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 19, bossOf(r.id))}</g>`;
+    const sub = own ? flag(r.size, r.id) : `<g class="pin" transform="translate(${r.size * 0.5} ${-r.size * 0.45})">${pinInner(kind === 'future' ? 0 : E.chanceFor(S, r), 19, bossOf(r.id))}</g>`;
     nodes += node(r.pos, r.size, r.planet, (own ? 'own ' : '') + (selected === r.id ? 'sel' : ''), r.id, L(r.name), sub);
   }
   return `<svg class="map space-map" id="map-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(L(era.title))}">
@@ -1926,7 +1928,9 @@ function openDeploy(id) {
   if (!r || S.conquered[id]) return;
   unlockAudio();
   if (!E.squadsOf(S, r).length) { sfx.nope(); toast(t('no_troops')); return; }
-  dep = { r, plan: {}, sel: null, take: 0 };
+  // brukte man Auto sist, står troppene klare med en gang
+  const auto = !!S.settings.autoPlan;
+  dep = { r, plan: auto ? E.autoDeploy(S, r) : {}, sel: null, take: 0, auto };
   const m = openModal('<div class="deploy" id="deploy"></div>', 'deploy-modal', () => { dep = null; });
   renderDeploy();
   wireDeploy(m);
@@ -1993,7 +1997,7 @@ function renderDeploy() {
       const ch = ev.placed ? E.laneEval(S, r, plan, id).chance : 0;
       return `<button type="button" class="tactic ${tid === id ? 'on' : ''}" data-dt="${id}"><b>${esc(L(TACTICS[id].name))}</b><span class="tactic-ch ${chanceClass(ch)}">${pct(ch)}</span></button>`;
     }).join('')}</div>
-    <div class="deploy-tray-head"><b>${t('your_troops')}</b><span>${free.length ? t('tray_hint') : t('all_placed')}</span></div>
+    <div class="deploy-tray-head"><b>${t('your_troops')}</b><span>${free.length ? t('tray_hint') : dep.auto && ev.chance < 1 ? t('auto_nudge') : t('all_placed')}</span></div>
     ${takeRowHTML(selG)}
     <div class="deploy-tray">${free.map((g) => squadChip(g)).join('')}</div>
     ${lastPlan || ev.placed ? `<div class="deploy-actions">
@@ -2091,7 +2095,7 @@ function wireDeploy(m) {
       return;
     }
     const a = b.dataset.dep;
-    if (a === 'auto') { dep.plan = E.autoDeploy(S, dep.r); dep.sel = null; sfx.buy(); renderDeploy(); }
+    if (a === 'auto') { dep.plan = E.autoDeploy(S, dep.r); dep.sel = null; dep.auto = true; sfx.buy(); renderDeploy(); }
     else if (a === 'last' && lastPlan) {
       const keys = new Set(E.squadsOf(S, dep.r).map((q) => q.key));
       const lanes = E.enemyLanes(dep.r);
@@ -2099,12 +2103,13 @@ function wireDeploy(m) {
       for (const [k, l] of Object.entries(lastPlan)) if (keys.has(k) && lanes[l] && lanes[l].share) dep.plan[k] = l;
       sfx.click();
       renderDeploy();
-    } else if (a === 'clear') { dep.plan = {}; dep.sel = null; sfx.click(); renderDeploy(); }
+    } else if (a === 'clear') { dep.plan = {}; dep.sel = null; dep.auto = false; sfx.click(); renderDeploy(); }
     else if (a === 'go') {
       const plan = { ...dep.plan };
       const id = dep.r.id;
       if (!Object.keys(plan).length) return;
       lastPlan = plan;
+      S.settings.autoPlan = !!dep.auto;
       dep = null;
       closeModal(b);
       startBattle(id, plan);
@@ -2662,7 +2667,65 @@ function battleDone(btn) {
   renderTab();
   updateHUD();
   updateTutorial();
+  if (lastBattle && lastBattle.win) celebrate(lastBattle.region);
   maybeInterstitial();
+}
+
+// ---------------- SEIERSFEIRING ----------------
+// På kartet ser man området bli sitt: fargen slår om, og flagget faller på plass. På basen blir det fyrverkeri over byen.
+function celebrate(r) {
+  if (!r || reducedMotion() || modalCount) return;
+  if (tab === 'map') conquerOnMap(r);
+  else if (tab === 'base') {
+    fireworks(5);
+    genReact('jump');
+    const on = $$('.bh-seg i.on'), seg = on[on.length - 1];
+    seg?.animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.5, 2.6)', background: '#fff' }, { transform: 'scale(1)' }], { duration: 620, delay: 250, easing: 'ease-out' });
+  }
+}
+function conquerOnMap(r) {
+  const el = $(`#map-svg [data-id="${r.id}"]`), flag = $(`#map-svg [data-flag="${r.id}"]`);
+  if (!el || !el.animate) return;
+  if (el.tagName === 'path') el.animate([{ fill: r.color }, { fill: r.color, offset: 0.3 }, { fill: '#ffffff', offset: 0.55 }, { fill: getComputedStyle(el).fill }], { duration: 1000, easing: 'ease-out' });
+  if (flag) flag.animate([{ transform: 'translateY(-170px) rotate(-12deg) scale(3.4)', opacity: 0 }, { transform: 'translateY(-170px) rotate(-12deg) scale(3.4)', opacity: 1, offset: 0.3 }, { transform: 'translateY(0) rotate(0) scale(2)', offset: 0.66 }, { transform: 'translateY(-12px) rotate(7deg) scale(1.7)', offset: 0.8 }, { transform: 'translateY(0) rotate(0) scale(1)' }], { duration: 1050, easing: 'cubic-bezier(.5,0,.7,1)', fill: 'backwards' });
+  setTimeout(() => {
+    if (!flag || !flag.isConnected || tab !== 'map') return;
+    const b = flag.getBoundingClientRect();
+    sfx.flag();
+    tapBurst(b.left + b.width * 0.3, b.top + b.height * 0.8, 9, 'star');
+    if (S.settings.vibrate) buzz(30);
+  }, 715);
+}
+const SPARKS = ['#ffd23f', '#ff5d8f', '#56e0ff', '#7be07b', '#b38cff', '#ff8a3d'];
+function fireworks(n = 4) {
+  const stage = $('.stage');
+  if (!stage || !stage.animate || reducedMotion()) return;
+  const box = document.createElement('div');
+  box.className = 'fireworks';
+  stage.appendChild(box);
+  const w = stage.clientWidth, h = stage.clientHeight;
+  for (let i = 0; i < n; i++) {
+    setTimeout(() => {
+      if (!box.isConnected) return;
+      const x = w * (0.14 + 0.72 * ((i * 0.37 + 0.2 + Math.random() * 0.12) % 1)), y = h * (0.14 + Math.random() * 0.2), col = SPARKS[Math.floor(Math.random() * SPARKS.length)], col2 = SPARKS[(i * 2 + 1) % SPARKS.length];
+      const rk = document.createElement('b');
+      rk.style.background = col;
+      box.appendChild(rk);
+      rk.animate([{ transform: `translate(${x - 18}px,${h * 0.62}px)`, opacity: 1 }, { transform: `translate(${x}px,${y}px)`, opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' }).onfinish = () => rk.remove();
+      sfx.firework(i);
+      setTimeout(() => {
+        if (!box.isConnected) return;
+        const R = 62 + Math.random() * 34;
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2, q = k % 2 ? 1 : 0.6, s = document.createElement('i');
+          s.style.background = k % 2 ? col : col2;
+          box.appendChild(s);
+          s.animate([{ transform: `translate(${x}px,${y}px) scale(.4)`, opacity: 1 }, { transform: `translate(${x + Math.cos(a) * R * q}px,${y + Math.sin(a) * R * q}px) scale(1)`, opacity: 1, offset: 0.45 }, { transform: `translate(${x + Math.cos(a) * R * q * 1.16}px,${y + Math.sin(a) * R * q * 1.16 + 24}px) scale(.3)`, opacity: 0 }], { duration: 880 + Math.random() * 260, easing: 'cubic-bezier(.1,.7,.4,1)', fill: 'forwards' });
+        }
+      }, 370);
+    }, 160 + i * 330);
+  }
+  setTimeout(() => box.remove(), 160 + n * 330 + 1700);
 }
 
 // ---------------- MODALER ----------------
