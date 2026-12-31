@@ -197,7 +197,13 @@ const TESTS = {
     await T.run(() => { Object.assign(window.__ohio.state().stats, { taps: 2600, crits: 70, won: 34, stars3: 12, bubbles: 40 }); window.__ohio.state().bosses = { goose: 1, eagle: 1 }; });
     const inc = await T.run(() => window.__ohio.income()); await T.wait(1300);
     T.ok('nye trofeer gir varsel og mer inntekt', (await p.locator('.trophy-toast').count()) === 1 && (await T.run(() => window.__ohio.income())) > inc);
-    await T.run(() => document.querySelector('[data-action="goals"]').click()); await T.wait(300); await p.locator('[data-action="goals-tab"][data-tab="trophies"]').click(); // knappen ser ulik ut på høye og lave skjermer await T.wait(300);
+    const news = () => p.locator('.trophy-toast small').innerText().catch(() => ''), was = await news();
+    await T.run(() => window.__ohio.fight('lima', 6)); await T.wait(60); T.ok('beskjeden dekker ikke kampen', (await p.locator('.toast').count()) === 0);
+    await p.locator('.battle [data-ab="skip"]').click({ force: true }); await p.waitForSelector('.result-card'); await T.wait(650); await p.locator('[data-action="battle-done"]').click({ force: true });
+    await p.waitForSelector('.trophy-toast', { timeout: 2500 }).catch(() => {}); const now = await news(), num = (x) => Number((x.match(/\d+/) || [1])[0]);
+    T.ok('trofeene vises igjen etter kampen', !!now && num(now) >= num(was), `${was} → ${now}`); await T.clear();
+    // knappen ser ulik ut på høye og lave skjermer
+    await T.run(() => document.querySelector('[data-action="goals"]').click()); await T.wait(300); await p.locator('[data-action="goals-tab"][data-tab="trophies"]').click(); await T.wait(300);
     T.ok('trofeskapet viser vunne trofeer', (await T.run(() => Object.keys(window.__ohio.state().trophies).length)) >= 6 && !(await T.run(lint)).length, (await T.run(lint)).join(' | '));
     await T.shot('skap');
   },

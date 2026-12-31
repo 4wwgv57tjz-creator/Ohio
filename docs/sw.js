@@ -1,5 +1,5 @@
-// Service worker: gjør spillet spillbart uten nett. Versjon cf82fe0dc8
-const CACHE = 'totw-ohio-cf82fe0dc8';
+// Service worker: gjør spillet spillbart uten nett. Versjon 7ee89383d9
+const CACHE = 'totw-ohio-7ee89383d9';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

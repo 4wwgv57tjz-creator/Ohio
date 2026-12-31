@@ -821,13 +821,21 @@ function checkGoals() {
     sfx.goalReady();
     if (tab !== 'base' || modalCount) toast(t('goal_ready', { x: G.missionText(S, ready[0], getLang(), fmt, money) }), 'gold');
   }
-  const fresh = G.checkTrophies(S);
-  if (fresh.length) trophyToast(fresh);
+  const fresh = G.checkTrophies(S), show = [...heldTrophies, ...fresh];
+  heldTrophies = [];
+  if (show.length) trophyToast(show);
   if (ready.length || fresh.length) { updateHUD(); persist(); }
   if ($('.goals-modal') && goalsTab === 'missions') refreshGoalsModal();
 }
+// Beskjeder fra rett før kampen ville dekket livmålerne. De tas bort, og trofeene vises på nytt etterpå
+let shownTrophies = [], heldTrophies = [];
+function hushToasts() {
+  if ($('.trophy-toast:not(.out)')) heldTrophies = shownTrophies;
+  $('#toasts').replaceChildren();
+}
 function trophyToast(list) {
   const x = list[list.length - 1], many = list.length > 1;
+  shownTrophies = list;
   sfx.trophy();
   $$('.trophy-toast').forEach((x) => x.remove());
   toast('', 'trophy-toast', `<span class="tt-art">${trophyArt(x)}</span><span class="tt-txt"><small>${many ? t('trophy_many', { n: list.length }) : t('trophy_new')}</small><b>${esc(L(x.name))}</b><i>${t('trophy_gives', { p: pctTxt(list.length) })} · ${ico('gem')}${list.reduce((a, q) => a + G.TIER_GEMS[q.tier], 0)}</i></span>`, 3600);
@@ -2233,6 +2241,7 @@ function showBattle(r, prep) {
     </div>
   </div>`;
   $('#overlay-root').appendChild(ov);
+  hushToasts();
   setTimeout(() => { if (ov.isConnected) hideBehind(true); }, 320); // når kampen har tonet inn
   music();
   const meFill = $('.bbar.me .bbar-fill', ov), foeFill = $('.bbar.foe .bbar-fill', ov);
