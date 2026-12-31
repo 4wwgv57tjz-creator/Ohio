@@ -135,7 +135,8 @@ button.spot { cursor: pointer; }
 .townsfolk { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
 .walker { position: absolute; left: calc(50% + var(--px) * var(--z) * 1px); bottom: calc(41px * var(--z)); width: calc(40px * var(--z)); height: calc(40px * var(--z)); margin-left: calc(-20px * var(--z)); animation: stroll var(--dur, 12s) ease-in-out infinite; transition: opacity 0.3s; }
 
-.paper-box { position: absolute; left: calc(50% + 126px * var(--z)); bottom: calc(38px * var(--z)); z-index: 3; width: calc(44px * var(--z)); height: calc(58px * var(--z)); margin-left: calc(-22px * var(--z)); padding: 0; border: 0; background: none; cursor: pointer; }
+/* foran innbyggerne, ellers stjeler de trykket når de står og leser */
+.paper-box { position: absolute; left: calc(50% + 126px * var(--z)); bottom: calc(38px * var(--z)); z-index: 5; width: calc(44px * var(--z)); height: calc(58px * var(--z)); margin-left: calc(-22px * var(--z)); padding: 0; border: 0; background: none; cursor: pointer; }
 .paper-box::before { content: ''; position: absolute; inset: -4px -6px; }
 .paper-box svg { width: 100%; height: 100%; overflow: visible; }
 .paper-box .pb-new { animation: pb-pop 1.5s ease-in-out infinite; }

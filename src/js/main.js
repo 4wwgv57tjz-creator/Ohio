@@ -1147,6 +1147,37 @@ function paperNews() {
   refreshPaper();
 }
 
+// ---------------- NYTT I SPILLET ----------------
+// Vises én gang for dem som har spilt før. Øk NOTE_ID når det kommer noe stort nytt.
+const NOTE_ID = 1, NOTE_GEMS = 50;
+const noteDue = () => (S.flags.note || 0) < NOTE_ID && S.tut >= 5;
+function showNote(then) {
+  G.checkTrophies(S); // trofeene man alt har gjort seg fortjent til, telles med her i stedet for å regne ned etterpå
+  const won = Object.keys(S.trophies).length;
+  const row = (art, k, extra = '') => `<div class="note-row"><span class="note-art">${art}</span><span><b>${t('note_' + k)}</b><small>${t('note_' + k + '_p')}${extra}</small></span></div>`;
+  openModal(`<h2 class="big-title">${t('note_title')}</h2>
+    <p class="note-intro">${esc(t('note_intro', { v: S.name }))}${S.flags.rebased ? ' ' + t('note_rebased') : ''}</p>
+    <div class="note-list">
+      ${row(A.buildingArt('cow'), 'town')}
+      ${row(bossArt('goose'), 'boss')}
+      ${row(A.unitArt('tank', 'me'), 'battle')}
+      ${row(trophyArt(G.TROPHY_BY_ID.boss_goose), 'goals', won ? ` <i>${won === 1 ? t('note_won_1') : t('note_won', { n: won })}</i>` : '')}
+      ${row(paperBoxSVG(true), 'music')}
+    </div>
+    <button type="button" class="btn btn-gold big" data-action="note-ok">${ico('gem')} ${t('note_btn', { n: NOTE_GEMS })}</button>`, 'note-modal', then);
+  persist();
+}
+function noteOk(btn) {
+  const r = btn.getBoundingClientRect();
+  S.flags.note = NOTE_ID;
+  S.gems += NOTE_GEMS;
+  persist();
+  sfx.goalClaim();
+  coinsToHud(r.left + r.width / 2, r.top + r.height / 2, 8, 'gem');
+  closeModal(btn);
+  updateHUD();
+}
+
 // ---------------- LISTER (bygg / hær) ----------------
 function itemCardHTML(kind, it) {
   const n = E.owned(S, kind, it.id);
@@ -1367,6 +1398,7 @@ const levelKind = (i) => (i < S.era ? 'past' : i > S.era ? 'future' : 'now');
 // 'slide' = nabokart (Sør-Amerika ligger sør for Nord-Amerika), 'scale' = vanlig zoom uten fast punkt.
 const LEVEL_LINK = { usa: 'nest', na: 'nest', sa: 'slide', world: 'scale', solar: 'nest', galaxy: 'nest' };
 const SPACE_W = 1000, SPACE_H = 1300;
+const TOUCH = !!window.matchMedia?.('(pointer: coarse)').matches; // på mobil settes ikke fokus av seg selv (det gir en blå ramme rundt knappen)
 const reducedMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const mapSize = (i) => (ERAS[i].space ? [SPACE_W, SPACE_H] : [MAPS[ERAS[i].map].w, MAPS[ERAS[i].map].h]);
@@ -2593,7 +2625,7 @@ function showBattleResult(ov, r, res) {
   $('.battle-inner', ov).appendChild(card);
   if (res.win) { confetti(ov, res.stars === 3 ? 90 : 40); paperDue = r.id; }
   ov.dataset.era = res.eraDone ? '1' : '';
-  setTimeout(() => $('button.btn-gold', card)?.focus({ preventScroll: true }), 50);
+  if (!TOUCH) setTimeout(() => $('button.btn-gold', card)?.focus({ preventScroll: true }), 50);
 }
 
 function battleDone(btn) {
@@ -2621,7 +2653,7 @@ function openModal(html, cls = '', onClose) {
   m._onClose = onClose;
   $('#overlay-root').appendChild(m);
   updateTutorial();
-  if (!cls.includes('intro-modal')) setTimeout(() => ($('.btn', m) || $('button', m))?.focus({ preventScroll: true }), 60);
+  if (!TOUCH && !cls.includes('intro-modal')) setTimeout(() => ($('.btn', m) || $('button', m))?.focus({ preventScroll: true }), 60);
   return m;
 }
 function closeModal(el) {
@@ -2681,6 +2713,7 @@ function startGame() {
   S.general = introGeneral;
   S.settings.lang = getLang();
   S.seenIntro = 0;
+  S.flags.note = NOTE_ID;
   persist();
   closeModal($('.intro-modal'));
   applySkins();
@@ -2796,8 +2829,7 @@ function doPrestige(btn) {
   confetti(m, 80);
 }
 
-function checkOffline() {
-  const { secs, earned } = E.offlineGain(S);
+function checkOffline({ secs, earned } = E.offlineGain(S)) {
   S.lastSeen = Date.now();
   if (secs < 60 || earned < 1) return;
   openModal(`<div class="modal-mascot">${A.mascot()}</div>
@@ -4185,6 +4217,7 @@ function onAction(e) {
       break;
     }
     case 'attack': openDeploy(btn.dataset.id); break;
+    case 'note-ok': noteOk(btn); break;
     case 'paper': if (modalCount) break; btn.closest('.toast')?.remove(); openPaper(btn.dataset.id || ''); break;
     case 'select': selectRegion(btn.dataset.id); break;
     case 'spot': tapSpot(btn); break;
@@ -4479,7 +4512,8 @@ function boot(hotData) {
     setMusic(S.settings.music);
     setTab('base');
     updateHUD();
-    checkOffline();
+    const away = E.offlineGain(S); // regnes ut før noe lagres, ellers går fraværspengene tapt mens notatet er oppe
+    if (noteDue()) showNote(() => checkOffline(away)); else { S.flags.note = NOTE_ID; checkOffline(away); }
     if (S.seenIntro < 0) showEraIntro(S.era);
     if (E.eraComplete(S) && !S.finished) showEraComplete();
     devChrome();

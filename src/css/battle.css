@@ -112,6 +112,7 @@
   .result-card p { margin: 4px 0; }
   .result-mascot { width: 66px; height: 66px; margin-top: -44px; }
   .result-title { margin: 2px 0; font-size: 36px; }
+  .result-say { margin: 7px auto 8px; padding: 3px 11px; font-size: 13px; }
   .result-stars .rs .ico { width: 34px; height: 34px; }
   .result-stats { display: none; }
   .loot-pu { width: 26px; height: 26px; }
@@ -119,4 +120,12 @@
 @media (prefers-reduced-motion: reduce) {
   .target-ring, .warn, .battle.enraged::after { animation: none; }
   .battle.enraged::after { opacity: 0.3; }
+}
+
+/* Mobil med hakk: siden har polstring oppe og nede (se tools/build.mjs), og kamper og vinduer skal dekke den også.
+   Startskjermen blir stående innenfor, for himmelen og papiret går i ett med bakgrunnen der. */
+@media (max-width: 560px) {
+  .battle, .modal-back:not(.intro-back) { position: fixed; }
+  .battle { padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
+  .modal-back:not(.intro-back) { padding-top: calc(16px + env(safe-area-inset-top, 0px)); padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
 }

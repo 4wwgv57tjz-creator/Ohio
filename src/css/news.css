@@ -37,6 +37,29 @@
 .paper-toast .news-clip { margin: 0; border-width: 3px; box-shadow: 0 5px 0 var(--ink); transform: rotate(-1.2deg); }
 @keyframes np-in { from { transform: rotate(-200deg) scale(0.1); opacity: 0; } to { transform: none; } }
 
+/* nytt i spillet (vises én gang) */
+.note-modal { gap: 8px; }
+.note-intro { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center; text-wrap: balance; }
+.note-list { display: flex; flex-direction: column; gap: 6px; }
+.note-row { display: grid; grid-template-columns: 50px minmax(0, 1fr); align-items: center; gap: 11px; padding: 5px 11px 5px 7px; background: var(--card); border: 2.5px solid var(--ink); border-radius: 14px; }
+.note-art { width: 50px; height: 50px; }
+.note-art svg { width: 100%; height: 100%; }
+.note-row b { display: block; font-size: 15px; line-height: 1.15; }
+.note-row small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 600; line-height: 1.28; color: var(--ink-soft); }
+.note-row small i { font-style: normal; font-weight: 700; color: var(--green-deep); }
+.note-modal .btn { flex-direction: row; gap: 8px; }
+@media (max-height: 600px) {
+  .note-modal { gap: 6px; padding: 12px 14px; }
+  .note-modal .big-title { font-size: 27px; }
+  .note-intro { font-size: 12.5px; line-height: 1.28; }
+  .note-list { gap: 5px; }
+  .note-row { grid-template-columns: 40px minmax(0, 1fr); gap: 9px; padding: 2px 9px 3px 6px; }
+  .note-art { width: 40px; height: 40px; }
+  .note-row b { font-size: 14px; }
+  .note-row small { margin: 0; font-size: 12px; line-height: 1.2; }
+  .note-modal .btn.big { min-height: 48px; }
+}
+
 /* beste kjøp */
 .item-card { position: relative; }
 .item-card.best { border-color: #b57500; }

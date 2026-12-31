@@ -68,6 +68,7 @@ svg { display: block; }
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+@media (max-width: 560px) { #app { box-shadow: none; } } /* rammen er for store skjermer – på mobil ga den en strek under statuslinja */
 #app.space { background: linear-gradient(180deg, var(--sky1) 0%, var(--sky2) 55%, #efe9ff 85%); }
 #app.space .era-goal, #app.space .screen-head, #app.space .screen-head .eyebrow, #app.space .era-banner .eyebrow { color: #fff; }
 #app.space .screen-head .h2, #app.space .big-num { color: #fff; -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 var(--ink); }
@@ -1509,7 +1510,7 @@ main { flex: 1; position: relative; min-height: 0; }
 }
 
 /* generalen sier noe på resultatkortet, og lengre kamprop (Drip: «SCHPA KRIG!») */
-.result-say { position: relative; display: table; max-width: 92%; margin: 8px auto 2px; padding: 5px 12px; background: #fff; border: 2.5px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); font-weight: 800; font-size: 14px; line-height: 1.25; }
+.result-say { position: relative; display: table; max-width: 92%; margin: 8px auto 11px; padding: 5px 12px; background: #fff; border: 2.5px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); font-weight: 800; font-size: 14px; line-height: 1.25; }
 .result-say::before { content: ''; position: absolute; left: 50%; top: -8px; width: 10px; height: 10px; margin-left: -5px; background: #fff; border-left: 2.5px solid var(--ink); border-top: 2.5px solid var(--ink); transform: rotate(45deg); }
 
 /* kasse: bla gjennom skinsene og ta dem i bruk */
