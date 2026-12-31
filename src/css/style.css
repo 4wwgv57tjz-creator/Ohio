@@ -204,22 +204,7 @@ main { flex: 1; position: relative; min-height: 0; }
 .btn-soft { background: #f1edff; }
 .btn-danger { background: #ffe1e3; color: var(--red-deep); }
 
-/* ---------- kapittel-banner ---------- */
-.era-banner { text-align: center; padding: 8px 0 10px; }
-.era-title {
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(34px, 11vw, 48px);
-  line-height: 1;
-  margin: 4px 0 2px;
-  color: var(--gold);
-  letter-spacing: 1px;
-  -webkit-text-stroke: 2px var(--ink);
-  paint-order: stroke fill;
-  text-shadow: 0 4px 0 var(--ink);
-  text-wrap: balance;
-}
-.era-goal { margin: 6px auto 10px; max-width: 32ch; font-weight: 600; font-size: 15px; text-wrap: balance; }
+/* ---------- framdrift ---------- */
 .progress {
   position: relative;
   height: 26px;
@@ -231,81 +216,10 @@ main { flex: 1; position: relative; min-height: 0; }
 .progress-fill { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(-45deg, var(--gold) 0 12px, #ffe17a 12px 24px); border-right: 3px solid var(--ink); transition: width 0.6s; }
 .progress span { position: relative; display: block; text-align: center; font-weight: 700; font-size: 13px; line-height: 20px; }
 
-/* ---------- scene med hovedkvarter ---------- */
-.stage {
-  position: relative;
-  height: 290px;
-  margin: 2px 0 14px;
-  overflow: hidden;
-  background: linear-gradient(var(--sky1), var(--sky2));
-  border-top: 3px solid var(--ink);
-  border-bottom: 3px solid var(--ink);
-}
-.stage.space { background: radial-gradient(circle at 70% 20%, #5b3fb0, transparent 55%), linear-gradient(#1c1450, var(--sky1)); }
-.stage .ground { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 92px; }
-.sun { position: absolute; right: 26px; top: 20px; width: 54px; height: 54px; border-radius: 50%; background: #ffe066; border: 3px solid var(--ink); box-shadow: 0 0 0 10px rgba(255, 230, 102, 0.35), 0 0 0 22px rgba(255, 230, 102, 0.18); }
-.cloud { position: absolute; width: 88px; height: 30px; background: #fff; border: 3px solid var(--ink); border-radius: 30px; animation: drift linear infinite; }
-.cloud::before, .cloud::after { content: ''; position: absolute; background: #fff; border: 3px solid var(--ink); border-bottom: none; border-radius: 50% 50% 0 0; }
-.cloud::before { width: 38px; height: 26px; left: 12px; top: -18px; }
-.cloud::after { width: 30px; height: 20px; left: 42px; top: -13px; }
-.cloud.c1 { top: 40px; animation-duration: 38s; animation-delay: -6s; }
-.cloud.c2 { top: 92px; transform: scale(0.75); animation-duration: 52s; animation-delay: -30s; }
-.cloud.c3 { top: 18px; transform: scale(0.6); animation-duration: 64s; animation-delay: -48s; }
-@keyframes drift { from { left: -120px; } to { left: 105%; } }
+/* ---------- småting fra basen som også brukes andre steder ---------- */
 .stars { position: absolute; inset: 0; background-image: radial-gradient(2px 2px at 20px 30px, #fff, transparent), radial-gradient(2px 2px at 120px 80px, #fff, transparent), radial-gradient(1.5px 1.5px at 200px 40px, #fff, transparent), radial-gradient(2px 2px at 300px 120px, #fff, transparent), radial-gradient(1.5px 1.5px at 80px 150px, #fff, transparent), radial-gradient(2.5px 2.5px at 250px 190px, #ffe680, transparent); background-size: 340px 220px; animation: twinkle 3s ease-in-out infinite alternate; }
 .stars.s2 { background-size: 260px 180px; background-position: 60px 40px; animation-delay: -1.5s; opacity: 0.7; }
 @keyframes twinkle { from { opacity: 0.45; } to { opacity: 1; } }
-.village-sign {
-  position: absolute;
-  left: var(--gutter-l);
-  top: 12px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 55%;
-  padding: 5px 10px 5px 6px;
-  background: #ffe9c2;
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  box-shadow: 0 3px 0 var(--ink);
-  font-weight: 700;
-  font-size: 14px;
-}
-.village-sign span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sign-flag { width: 28px; height: 18px; flex: none; }
-.hq {
-  position: absolute;
-  left: 50%;
-  bottom: 14px;
-  width: min(66%, 270px);
-  margin-left: calc(min(66%, 270px) / -2);
-  padding: 0;
-  border: none;
-  background: none;
-  cursor: pointer;
-  transform-origin: 50% 95%;
-  z-index: 1;
-  touch-action: manipulation;
-}
-.hq > svg { width: 100%; height: auto; filter: drop-shadow(0 5px 0 rgba(43, 35, 80, 0.25)); pointer-events: none; }
-.tap-hint {
-  position: absolute;
-  right: var(--gutter-r);
-  top: 14px;
-  z-index: 2;
-  padding: 5px 10px;
-  background: var(--card);
-  border: 3px solid var(--ink);
-  border-radius: 12px;
-  box-shadow: 0 3px 0 var(--ink);
-  font-weight: 700;
-  font-size: 13px;
-  pointer-events: none;
-}
-.tap-hint b { color: var(--green-deep); }
-.stage .sun ~ .tap-hint { top: 84px; }
-.parade { position: absolute; left: 0; right: 0; bottom: 4px; height: 46px; pointer-events: none; z-index: 2; }
 .marcher { position: absolute; inset: 0; animation: march linear infinite; }
 .m-in { position: absolute; left: 0; bottom: 0; width: 42px; height: 42px; animation: bob 0.45s ease-in-out infinite alternate; }
 .m-in svg { width: 100%; height: 100%; }
@@ -1101,7 +1015,6 @@ main { flex: 1; position: relative; min-height: 0; }
 .pstar { display: inline-flex; align-items: center; justify-content: center; gap: 1px; min-width: 22px; height: 20px; padding: 1px 6px 0; margin-left: 5px; vertical-align: 2px; background: linear-gradient(180deg, #ffe680, #ffb000); color: var(--ink); border: 2px solid var(--ink); border-radius: 999px; font-family: var(--font-display); font-size: 12px; line-height: 1; letter-spacing: 0.3px; white-space: nowrap; box-shadow: 0 2px 0 var(--ink); }
 .pstar.small { height: 18px; font-size: 11px; margin-left: 2px; box-shadow: none; }
 .pstar.big { height: 30px; min-width: 36px; font-size: 18px; padding: 2px 10px 0; margin: 0; }
-.village-sign .pstar { flex: none; }
 .r-prestige { --rc: #7a5cff; --rc2: #f0e9ff; }
 .rarity.r-prestige { color: var(--ink); background: linear-gradient(90deg, #ffd23f, #c9a6ff, #ffd23f); background-size: 200% 100%; animation: shimmer 2.4s linear infinite; }
 .prestige-box { display: flex; flex-direction: column; gap: 8px; padding: 12px; background: linear-gradient(135deg, #fff6cf, #efe6ff); border: 3px solid var(--ink); border-radius: 18px; }
@@ -1486,10 +1399,6 @@ main { flex: 1; position: relative; min-height: 0; }
 @keyframes say-in { from { opacity: 0; transform: translateX(-50%) scale(0.6); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
 
 /* innbyggere som går rundt i basen */
-.townsfolk { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
-.walker { position: absolute; bottom: 34px; width: 44px; height: 44px; animation: stroll var(--dur, 12s) ease-in-out infinite; transition: opacity 0.3s; }
-.walker.w0 { left: max(2px, calc(var(--gutter-l) - 12px)); }
-.walker.w1 { right: max(2px, calc(var(--gutter-r) - 12px)); }
 .walker.away { opacity: 0; }
 .w-in { width: 100%; height: 100%; animation: bob 0.5s ease-in-out infinite alternate; }
 .w-in svg { display: block; width: 100%; height: 100%; }
@@ -1505,7 +1414,6 @@ main { flex: 1; position: relative; min-height: 0; }
 @keyframes bang { from { transform: scale(1) rotate(-6deg); } to { transform: scale(1.15) rotate(6deg); } }
 
 /* daglig bonus-knapp og midlertidige virkninger */
-.stage-row { position: absolute; left: var(--gutter-l); top: 58px; z-index: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 62%; }
 .stage-btn { position: relative; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; background: var(--card); border: 3px solid var(--ink); border-radius: 50%; box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
 .stage-btn .ico { width: 24px; height: 24px; }
 .stage-btn .dot { position: absolute; right: -4px; top: -4px; display: none; width: 14px; height: 14px; background: #ef4f5a; border: 2px solid #fff; border-radius: 50%; }
@@ -1520,7 +1428,6 @@ main { flex: 1; position: relative; min-height: 0; }
 
 /* kombo og kritiske treff */
 .tap-combo { position: absolute; right: var(--gutter-r); top: 52px; z-index: 3; min-width: 76px; padding: 4px 8px 6px; background: var(--card); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); text-align: center; pointer-events: none; }
-.stage .sun ~ .tap-combo { top: 122px; }
 .tap-combo b { display: block; font-family: var(--font-display); font-size: 24px; line-height: 1.05; color: var(--gold); -webkit-text-stroke: 1.2px var(--ink); paint-order: stroke fill; }
 .combo-lbl { display: block; font-size: 10px; font-weight: 800; letter-spacing: 0.06em; }
 .combo-lbl i { font-style: normal; font-variant-numeric: tabular-nums; }

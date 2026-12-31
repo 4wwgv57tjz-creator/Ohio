@@ -1,6 +1,7 @@
 // Balanserer spillet: simulerer en fornuftig spiller og kalibrerer forsvaret til hver region
 // slik at hver erobring tar omtrent ønsket tid. Skriver src/js/balance.js.
-// Kjør: npm run sim   (TAPS=1.5 trykk per sekund som standard, CHECK=1 beholder tallene og oppdaterer bare tidsestimatene)
+// Kjør: npm run sim   (TAPS=1.5 trykk per sekund som standard)
+// CHECK=1 måler bare tempoet med tallene som er i spillet nå, og skriver ingenting.
 import { writeFileSync } from 'node:fs';
 import * as E from '../src/js/engine.js';
 import { BUILDINGS, UNITS, REGIONS, ERAS, regionsOfEra } from '../src/js/data.js';
@@ -10,11 +11,13 @@ const CHECK = !!process.env.CHECK;
 const ATTACK_RATIO = 1.45;
 const INCOME_FRAC = 0.25;
 // Epoke-skalering av nye bygninger/enheter (relativt til inntekten når epoken starter)
-const KB = [30, 380];            // pris = inntekt * K (sekunder med inntekt)
-const PB = (e, j) => (j ? 72 : 58) + e * (j ? 11 : 8); // tilbakebetalingstid i sekunder
-const KU = { 2: [16, 260], 3: [12, 130, 1500] };
+// Prisen er inntekt * K (sekunder med inntekt). Lave tall = mange kjøp i minuttet.
+const KB = [null, [8, 110], [8, 110], [8, 120], [6, 80], [5, 60], [5, 60]];
+const PB = (e, j) => (j ? 72 : 58) + e * (j ? 4 : 3); // tilbakebetalingstid i sekunder for den første av hver
+const KU = [null, [4, 40, 400], [5, 70], [5, 70], [4, 50], [3, 28, 280], [3, 40]];
 const RATIO = (k) => (1 / 12) * Math.pow(1.17, k); // styrke per $ for enhet nr. k
 // Ønsket tid (sekunder) fra forrige erobring, per epoke og region (i rekkefølgen i data.js)
+const TEMPO = 0.92; // skrur alle tidene opp eller ned
 const TARGETS = {
   0: [30, 45, 60, 72, 85, 100, 115, 135],
   1: [60, 70, 78, 85, 92, 100, 110, 120, 130, 150],
@@ -73,11 +76,11 @@ function step(s, D) {
     const bi = bestInvest(s);
     const tU = Math.max(0, bu.total - s.money) / Math.max(inc, 1e-9);
     const payback = bi ? bi.c / bi.di + Math.max(0, bi.c - s.money) / Math.max(inc, 1e-9) : Infinity;
-    if (bi && payback < tU * 0.9 + 20) {
-      if (s.money >= bi.c) { if (bi.tap) E.buyTap(s); else E.buy(s, 'b', bi.b.id, 1); continue; }
+    if (bi && payback < tU * 0.9 + 10) {
+      if (s.money >= bi.c) { if (bi.tap) E.buyTap(s); else { E.buy(s, 'b', bi.b.id, 1); s.nB = (s.nB || 0) + 1; if (E.MILESTONES.includes(s.buildings[bi.b.id])) s.nX = (s.nX || 0) + 1; } continue; }
       return false;
     }
-    if (s.money >= bu.c) { E.buy(s, 'u', bu.u.id, 1); continue; }
+    if (s.money >= bu.c) { E.buy(s, 'u', bu.u.id, 1); s.nU = (s.nU || 0) + 1; continue; }
     return false;
   }
   return false;
@@ -101,6 +104,8 @@ if (process.env.DEBUG) {
 }
 const s = E.newState('Sim');
 const out = { r: {}, i: {} };
+const ref = []; // hva en vanlig spiller eier etter hver erobring (brukes når gamle lagringer flyttes over til ny balanse)
+let eraStart = 0;
 const rows = [];
 let total = 0;
 function scaleEra(e) {
@@ -108,7 +113,7 @@ function scaleEra(e) {
   const bs = BUILDINGS.filter((b) => b.era === e);
   let prev = Math.max(...BUILDINGS.filter((b) => b.era < e).map((b) => b.cost));
   bs.forEach((b, j) => {
-    b.cost = nice(Math.max(I * KB[j], prev * 4));
+    b.cost = nice(Math.max(I * KB[e][j], prev * 4));
     b.income = nice(b.cost / PB(e, j));
     prev = b.cost;
   });
@@ -116,7 +121,7 @@ function scaleEra(e) {
   let prevU = Math.max(...UNITS.filter((u) => u.era < e).map((u) => u.cost));
   us.forEach((u, j) => {
     const k = UNITS.indexOf(u);
-    u.cost = nice(Math.max(I * KU[us.length][j], prevU * 4));
+    u.cost = nice(Math.max(I * KU[e][j], prevU * 4));
     u.power = nice(u.cost * RATIO(k));
     prevU = u.cost;
   });
@@ -127,7 +132,7 @@ for (let e = 0; e < ERAS.length; e++) {
   if (e > 0 && !CHECK) scaleEra(e);
   const regs = regionsOfEra(e);
   regs.forEach((r, i) => {
-    const target = TARGETS[e][i] ?? 120;
+    const target = (TARGETS[e][i] ?? 120) * TEMPO;
     let D;
     if (CHECK) D = r.def;
     else {
@@ -146,17 +151,22 @@ for (let e = 0; e < ERAS.length; e++) {
     out.r[r.id] = { def: D, income, t: res.t };
     r.def = D; r.income = income;
     conquer(s, r, D);
+    ref.push([BUILDINGS.filter((b) => b.era <= e).map((b) => s.buildings[b.id] || 0), UNITS.filter((u) => u.era <= e).map((u) => s.units[u.id] || 0), s.tapLevel]);
     const topB = BUILDINGS.filter((b) => s.buildings[b.id]).map((b) => `${b.id}:${s.buildings[b.id]}`).slice(-3).join(' ');
     const topU = UNITS.filter((u) => s.units[u.id]).map((u) => `${u.id}:${s.units[u.id]}`).slice(-3).join(' ');
     rows.push(`${String(e)} ${r.id.padEnd(11)} def=${fmt(D).padStart(8)} inc+=${fmt(income).padStart(8)} t=${String(res.t).padStart(4)}s tot=${(total / 60).toFixed(1).padStart(6)}m  $/s=${fmt(E.baseIncome(s)).padStart(8)} tap=${s.tapLevel} | ${topB} | ${topU}`);
   });
+  const min = (total - eraStart) / 60; eraStart = total;
+  rows.push(`=== kapittel ${e + 1}: ${min.toFixed(1)} min, ${s.nB || 0} bygninger og ${s.nU || 0} enheter kjøpt (${(((s.nB || 0) + (s.nU || 0)) / min).toFixed(1)} kjøp/min), ${s.nX || 0} doblinger`);
+  s.nB = s.nU = s.nX = 0;
 }
 for (const b of BUILDINGS) out.i[b.id] = { cost: b.cost, income: b.income };
 for (const u of UNITS) out.i[u.id] = { cost: u.cost, power: u.power };
 function fmt(x) { const u = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc']; let i = 0; while (x >= 1000 && i < u.length - 1) { x /= 1000; i++; } return (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : x.toFixed(0)) + u[i]; }
 console.log(rows.join('\n'));
 console.log(`Total: ${(total / 60).toFixed(1)} min med ${TAPS} trykk/s`);
-{
-  writeFileSync(new URL('../src/js/balance.js', import.meta.url), '// AUTOGENERERT av tools/simulate.mjs – priser, inntekt, styrke og forsvar.\nexport const BALANCE = ' + JSON.stringify(out, null, 0).replace(/},"/g, '},\n  "') + ';\n');
+if (!CHECK) {
+  writeFileSync(new URL('../src/js/balance.js', import.meta.url), '// AUTOGENERERT av tools/simulate.mjs – priser, inntekt, styrke og forsvar.\nexport const BALANCE = ' + JSON.stringify(out, null, 0).replace(/},"/g, '},\n  "') + ';\n'
+    + '// Hva en vanlig spiller eier etter hver erobring: [bygninger, enheter, trykknivå]\nexport const REF = ' + JSON.stringify(ref).replace(/\],\[\[/g, '],\n  [[') + ';\n');
   console.log('Skrev src/js/balance.js');
 }

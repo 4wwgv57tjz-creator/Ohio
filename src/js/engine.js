@@ -3,10 +3,13 @@ import { BUILDINGS, UNITS, REGIONS, ERAS, REGION_BY_ID, BUILDING_BY_ID, UNIT_BY_
 import { newPowerups, restorePowerups, puEffect, grantRandom } from './powerups.js';
 import { newCosmetics, restoreCosmetics, EMPTY_INV, addCrate, PRESTIGE_SKINS, equippedSkin, GENERAL_BY_ID, DEFAULT_GENERAL, GENERAL_SWITCH_MS } from './cosmetics.js';
 import { bossOf } from './bosses.js';
+import { REF } from './balance.js';
+import { population, rankOf } from './town.js';
 
-export const SAVE_VERSION = 1;
-export const B_GROWTH = 1.15; // prisøkning per bygning
-export const U_GROWTH = 1.12; // prisøkning per enhet
+export const SAVE_VERSION = 2;
+// Prisøkning per kjøp. I kapittel 2–7 stiger prisen saktere, så man kjøper mange av hver ting og når flere doblinger.
+export const B_GROWTH = [1.15, 1.085]; // bygninger: [kapittel 1, resten]
+export const U_GROWTH = [1.12, 1.07]; // enheter
 export const MILESTONES = [10, 25, 50, 100, 150, 200, 250, 300, 400, 500, 600, 700, 800, 900, 1000];
 export const OFFLINE_CAP = 8 * 3600; // sekunder
 export const TAP_MAX = 25;
@@ -38,6 +41,7 @@ export function newState(name = '') {
     doc: {},
     medals: 0,
     medalsEarned: 0,
+    rank: 0, // største tittel byen har fått i denne runden (Grend, Landsby, By …)
     genSwitchAt: 0,
     tapLevel: 0,
     boostUntil: 0,
@@ -112,8 +116,23 @@ export function restore(data) {
   if (!GENERAL_BY_ID[s.general]) s.general = DEFAULT_GENERAL;
   for (const k of ['money', 'totalEarned', 'era', 'tapLevel', 'prestige', 'tut', 'boostUntil', 'lastSeen', 'gems', 'adBoostUntil']) if (!Number.isFinite(s[k])) s[k] = base[k];
   s.era = Math.max(0, Math.min(ERAS.length - 1, Math.floor(s.era)));
+  if (num(data.v) < 2) rebase(s);
+  s.rank = Number.isFinite(data.rank) ? Math.max(0, Math.floor(data.rank)) : rankOf(population(s));
   s.v = SAVE_VERSION;
   return s;
+}
+// Versjon 2 fikk ny balanse: prisene stiger saktere, så man kjøper mange flere av hver ting.
+// En lagring fra versjon 1 får minst det en vanlig spiller eier på samme sted i spillet, så ingen blir stående fast.
+function rebase(s) {
+  const done = REGIONS.filter((r) => s.conquered[r.id]).length;
+  if (s.era < 1 || !done) return;
+  const [b, u, tap] = REF[Math.min(REF.length, done) - 1];
+  BUILDINGS.forEach((x, i) => { if ((b[i] || 0) > (s.buildings[x.id] || 0)) s.buildings[x.id] = b[i]; });
+  UNITS.forEach((x, i) => { if ((u[i] || 0) > (s.units[x.id] || 0)) s.units[x.id] = u[i]; });
+  s.tapLevel = Math.max(s.tapLevel, tap);
+  s.damage = {}; // skaden var regnet i gammel styrke
+  s.money = Math.max(s.money, baseIncome(s) * 90);
+  s.flags.rebased = 1;
 }
 
 export const milestoneMult = (n) => { let m = 1; for (const t of MILESTONES) { if (n >= t) m *= 2; else break; } return m; };
@@ -185,14 +204,14 @@ export function armyPower(s) {
 export function armySize(s) { let n = 0; for (const k in s.units) n += s.units[k] || 0; return n; }
 
 // ---------- kjøp ----------
-const growthOf = (kind) => (kind === 'b' ? B_GROWTH : U_GROWTH);
 const itemOf = (kind, id) => (kind === 'b' ? BUILDING_BY_ID[id] : UNIT_BY_ID[id]);
+const growthOf = (kind, it) => (kind === 'b' ? B_GROWTH : U_GROWTH)[it.era > 0 ? 1 : 0];
 export function costFor(kind, id, have, qty) {
-  const g = growthOf(kind), it = itemOf(kind, id);
+  const it = itemOf(kind, id), g = growthOf(kind, it);
   return (it.cost * Math.pow(g, have) * (Math.pow(g, qty) - 1)) / (g - 1);
 }
 export function maxAffordable(kind, id, have, money) {
-  const g = growthOf(kind), it = itemOf(kind, id);
+  const it = itemOf(kind, id), g = growthOf(kind, it);
   const first = it.cost * Math.pow(g, have);
   if (money < first) return 0;
   return Math.max(0, Math.floor(Math.log((money * (g - 1)) / first + 1) / Math.log(g) + 1e-9));
@@ -239,6 +258,14 @@ export function doTap(s, now = Date.now(), combo = 0, rnd = Math.random) {
   if (crit) s.stats.crits = (s.stats.crits || 0) + 1;
   if (combo > (s.stats.bestCombo || 0)) s.stats.bestCombo = Math.floor(combo);
   return { v, crit, tier, mult };
+}
+// Mynter som spretter opp av bygningene i byen: litt inntekt til den som er innom (en gullstjerne er verdt mye mer)
+export const BUBBLE_SEC = 1.2, BUBBLE_GOLD_SEC = 10;
+export function collectBubble(s, gold = false, now = Date.now()) {
+  const v = Math.max(1, incomePerSec(s, now) * (gold ? BUBBLE_GOLD_SEC : BUBBLE_SEC));
+  s.money += v; s.totalEarned += v;
+  s.stats.bubbles = (s.stats.bubbles || 0) + 1;
+  return v;
 }
 export function buyTap(s) {
   if (s.tapLevel >= TAP_MAX) return false;

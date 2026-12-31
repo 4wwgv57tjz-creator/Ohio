@@ -2,8 +2,8 @@
 // Alt er flate silhuetter uten kontur, så troppene (med tykk kontur) står tydelig fram.
 // Horisontstripa har viewBox 0 0 400 130, og bunnen (y = 130) er horisonten.
 
-const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let x = seed; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+export const seeded = (seed) => () => { seed = (seed + 0x6d2b79f5) >>> 0; let x = seed; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
+export const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 const f1 = (x) => x.toFixed(1);
 const P = (d, c, o = 1) => `<path d="${d}" fill="${c}"${o < 1 ? ` opacity="${o}"` : ''}/>`;
 const C = (x, y, r, c, o = 1) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(r)}" fill="${c}"${o < 1 ? ` opacity="${o}"` : ''}/>`;
@@ -126,3 +126,24 @@ const PROP = {
     <path d="M52 52q8-5 18-3" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".5"/><circle cx="68" cy="62" r="5" fill="#e5484d" ${sw(2.6)}/>`,
 };
 export const propArt = (kind, alien = false) => (PROP[kind] ? `<svg viewBox="-12 0 112 100" class="prop-art" aria-hidden="true">${PROP[kind](alien ? { wall: '#b39dff', dark: '#5a3f9c', gun: '#7ffcff', bag: '#7be05c' } : { wall: '#c3c9d6', dark: '#7f889c', gun: '#5c6478', bag: '#dcc48a' })}</svg>` : '');
+
+// ---------- horisonten bak byen (basen), ett bilde per kapittel ----------
+// Flisa er 400×130 og speilvendes annenhver gang, så ingenting unikt (planeter, skrift) kan stå her.
+const TOWN_FAR = [
+  (r) => T.plains.art(r),
+  (r) => skyline(r, 116, 12, 54, '#f0bd8c', '', 17) + hills(r, 110, 24, '#d9dc96', 4) + [30, 92, 160, 238, 310, 374].map((x, i) => roundTree(x, 124 + (i % 2) * 3, 0.8 + (i % 3) * 0.2, '#93c46a', '#8a6a48')).join('') + hills(r, 124, 14, '#b2d67c', 6),
+  (r) => T.mountain.art(r),
+  (r) => T.jungle.art(r),
+  (r) => skyline(r, 128, 44, 100, '#a4cdf2', '', 14) + skyline(r, 130, 20, 62, '#78aee0', '#fff3b8', 15) + hills(r, 126, 10, '#8ecb84', 6),
+  (r) => peaks(r, 122, 70, '#4b3f8f', '', 6) + hills(r, 114, 30, '#6a5cb0', 5) + hills(r, 125, 14, '#a59cc9', 6),
+  (r) => [26, 84, 150, 214, 282, 344].map((x, i) => P(`M${x - 13} 130q-3-${46 + (i % 3) * 16} 8-${66 + (i % 3) * 18}q5-9 10 0 11 ${20 + (i % 3) * 16} 8 ${66 + (i % 3) * 18}z`, i % 2 ? '#7a2d92' : '#92409f') + C(x - 1, 74 - (i % 3) * 18, 5, '#ffd1f7', 0.75)).join('') + hills(r, 118, 22, '#a14bb4', 5),
+];
+export function townFar(era) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 130" width="400" height="130">${TOWN_FAR[era](seeded(hash('town' + era)))}</svg>`;
+}
+// Det som henger på himmelen over basen i romkapitlene
+export function townSky(era) {
+  if (era === 5) return `<svg class="ts-planet" viewBox="0 0 80 80" aria-hidden="true">${planetBg(40, 40, 26, '#4fa3ff')}${P('M24 30q10-6 16 2t14-2q4 8-4 12t-18 2-8-14zM40 54q8-4 14 0-6 8-14 6z', '#5fc94a')}<circle cx="40" cy="40" r="26" fill="none" stroke="#2b2350" stroke-width="2.5"/></svg>`;
+  if (era === 6) return `<svg class="ts-planet" viewBox="0 0 110 80" aria-hidden="true">${planetBg(55, 40, 21, '#ff7ad1', '#ffd23f')}<circle cx="55" cy="40" r="21" fill="none" stroke="#2b2350" stroke-width="2.5"/></svg>`;
+  return '';
+}

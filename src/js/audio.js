@@ -174,6 +174,34 @@ export const sfx = {
       default: tone(660, 0.08, { type: 'triangle', vol: 0.12 });
     }
   },
+  // hver bygning i byen har sin egen lyd når man trykker på den
+  building(id) {
+    switch (id) {
+      case 'corn': [0, 0.06, 0.11].forEach((d, i) => burst(0.07, { vol: 0.5, freq: 3200 + i * 900, q: 1.6, delay: d })); tone(740, 0.1, { type: 'triangle', vol: 0.1, slide: 260, delay: 0.1 }); break;
+      case 'cow': tone(210, 0.75, { type: 'sawtooth', vol: 0.12, slide: -55, attack: 0.09 }); tone(422, 0.7, { type: 'triangle', vol: 0.13, slide: -110, attack: 0.09 }); tone(640, 0.5, { type: 'sine', vol: 0.07, slide: -160, attack: 0.1, delay: 0.04 }); break;
+      case 'gas': [0, 0.2].forEach((d) => { tone(1245, 0.24, { type: 'triangle', vol: 0.16, delay: d }); tone(2490, 0.16, { type: 'sine', vol: 0.06, delay: d }); }); break;
+      case 'factory': [0, 0.17].forEach((d) => { burst(0.05, { vol: 0.8, freq: 2300, q: 3, delay: d }); tone(560, 0.12, { type: 'square', vol: 0.08, slide: -140, delay: d }); }); sweep(0.35, { vol: 0.16, from: 3800, to: 1200, delay: 0.34 }); break;
+      case 'oil': tone(330, 0.3, { type: 'sawtooth', vol: 0.08, slide: 210, attack: 0.05 }); tone(520, 0.3, { type: 'sawtooth', vol: 0.08, slide: -210, attack: 0.05, delay: 0.32 }); tone(240, 0.16, { type: 'sine', vol: 0.2, slide: 320, delay: 0.6 }); break;
+      case 'burger': sweep(0.5, { vol: 0.3, from: 6000, to: 4200, q: 0.7 }); tone(988, 0.09, { type: 'square', vol: 0.1, delay: 0.34 }); tone(1319, 0.14, { type: 'square', vol: 0.1, delay: 0.43 }); break;
+      case 'bank': burst(0.04, { vol: 0.6, freq: 4200, q: 2 }); tone(1568, 0.09, { type: 'square', vol: 0.1, delay: 0.05 }); tone(2093, 0.36, { type: 'triangle', vol: 0.15, delay: 0.12 }); tone(2637, 0.3, { type: 'triangle', vol: 0.08, delay: 0.12 }); break;
+      case 'coffee': sweep(0.42, { vol: 0.42, from: 700, to: 2600, q: 5 }); tone(520, 0.16, { type: 'sine', vol: 0.14, slide: 180, delay: 0.42 }); tone(440, 0.24, { type: 'sine', vol: 0.14, slide: -90, delay: 0.56 }); break;
+      case 'goldmine': [0, 0.2, 0.4].forEach((d, i) => { burst(0.03, { vol: 0.8, freq: 5200, q: 4, delay: d }); tone(2200 + i * 330, 0.13, { type: 'triangle', vol: 0.12, delay: d }); }); break;
+      case 'tech': [784, 1175, 988, 1568].forEach((f, i) => tone(f, 0.07, { type: 'sine', vol: 0.16, delay: i * 0.075 })); break;
+      case 'rocketbase': sweep(0.7, { vol: 0.5, from: 300, to: 2400, q: 0.8 }); tone(300, 0.65, { type: 'triangle', vol: 0.14, slide: 900 }); break;
+      case 'mooncheese': tone(900, 0.13, { type: 'sine', vol: 0.18, slide: 700 }); tone(1500, 0.13, { type: 'sine', vol: 0.16, slide: -500, delay: 0.14 }); tone(1100, 0.16, { type: 'sine', vol: 0.16, slide: 600, delay: 0.28 }); break;
+      case 'asteroid': [1760, 2217, 2637, 3520].forEach((f, i) => tone(f, 0.22, { type: 'triangle', vol: 0.1, delay: i * 0.06 })); burst(0.05, { vol: 0.5, freq: 2600, q: 2 }); break;
+      case 'antimatter': tone(440, 0.6, { type: 'sawtooth', vol: 0.06, slide: 440, attack: 0.1 }); tone(446, 0.6, { type: 'sawtooth', vol: 0.06, slide: 452, attack: 0.1 }); tone(1760, 0.3, { type: 'sine', vol: 0.1, delay: 0.4 }); break;
+      case 'dyson': [523, 784, 1047, 1568].forEach((f, i) => tone(f, 0.7, { type: 'triangle', vol: 0.09, attack: 0.08, delay: i * 0.05 })); sparkle(6, 0.25); break;
+      default: tone(660, 0.1, { type: 'triangle', vol: 0.15 });
+    }
+  },
+  build() { [0, 0.13, 0.26].forEach((d, i) => { burst(0.045, { vol: 0.75, freq: 2400 + i * 300, q: 2.5, delay: d }); tone(620 + i * 90, 0.06, { type: 'square', vol: 0.09, slide: -160, delay: d }); }); sweep(0.25, { vol: 0.2, from: 500, to: 2600, delay: 0.36 }); tone(784, 0.1, { type: 'triangle', vol: 0.16, delay: 0.42 }); tone(1175, 0.22, { type: 'triangle', vol: 0.16, delay: 0.5 }); },
+  bubble(chain = 0, gold = false) {
+    const k = Math.pow(1.122, Math.min(chain, 10));
+    tone(988 * k, 0.05, { type: 'square', vol: 0.11 }); tone(1480 * k, 0.16, { type: 'triangle', vol: 0.17, delay: 0.045 });
+    if (gold) { [1, 1.26, 1.5, 2].forEach((m, i) => tone(1047 * m, 0.16, { type: 'triangle', vol: 0.13, delay: 0.12 + i * 0.07 })); sparkle(8, 0.3); }
+  },
+  rankUp() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, i === 4 ? 0.5 : 0.12, { type: 'square', vol: 0.11, delay: i * 0.09 })); [523, 659, 784].forEach((f) => tone(f, 0.5, { type: 'triangle', vol: 0.1, delay: 0.38 })); sparkle(8, 0.45); },
   good() { [523, 659, 784].forEach((f, i) => tone(f, 0.1, { type: 'square', vol: 0.12, delay: i * 0.09 })); tone(1047, 0.45, { type: 'square', vol: 0.12, delay: 0.27 }); tone(523, 0.45, { type: 'triangle', vol: 0.12, delay: 0.27 }); },
   bad() { tone(311, 0.3, { type: 'sawtooth', vol: 0.11, slide: -20 }); tone(294, 0.3, { type: 'sawtooth', vol: 0.11, slide: -20, delay: 0.32 }); tone(277, 0.6, { type: 'sawtooth', vol: 0.11, slide: -60, delay: 0.64 }); },
   daily() { [784, 988, 1175, 1568, 2093].forEach((f, i) => tone(f, 0.12, { type: 'triangle', vol: 0.15, delay: i * 0.07 })); tone(1568, 0.5, { type: 'triangle', vol: 0.1, delay: 0.38 }); sparkle(6, 0.4); },

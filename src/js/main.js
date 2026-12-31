@@ -1,6 +1,6 @@
 // Take over the world Ohio – brukergrensesnitt, spill-løkke og lagring.
 import * as E from './engine.js';
-import { ERAS, BUILDINGS, UNITS, REGIONS, REGION_BY_ID, UNIT_BY_ID, regionsOfEra, SPACE_HOMES, TERRAINS, CLASSES, TACTICS, TACTIC_IDS, DOCTRINES, DOC_MAX, docCost, LANE_TYPES } from './data.js';
+import { ERAS, BUILDINGS, BUILDING_BY_ID, UNITS, REGIONS, REGION_BY_ID, UNIT_BY_ID, regionsOfEra, SPACE_HOMES, TERRAINS, CLASSES, TACTICS, TACTIC_IDS, DOCTRINES, DOC_MAX, docCost, LANE_TYPES } from './data.js';
 import * as PU from './powerups.js';
 import * as EV from './events.js';
 import * as D from './daily.js';
@@ -15,7 +15,8 @@ import { t, L, fmt, money, duration, setLang, getLang } from './i18n.js';
 import { sfx, unlockAudio, setSound, buzz, audioState, audioLevel } from './audio.js';
 import { bossOf, bossName } from './bosses.js';
 import { bossArt, throwArt } from './bossart.js';
-import { sceneFor, sceneHTML, weatherFor, propArt } from './scenery.js';
+import { sceneFor, sceneHTML, weatherFor, propArt, townFar, townSky } from './scenery.js';
+import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf } from './town.js';
 import { createField } from './battlefx.js';
 
 const SAVE_KEY = 'totw-ohio-save-v1';
@@ -177,6 +178,7 @@ function renderShellText() {
 
 function setTab(name) {
   if (name === 'map' && tab !== 'map' && S) mapEra = S.era; // kartet åpner alltid på kapittelet du er i
+  if (name === 'base' && tab !== 'base') { town.off = 0; town.sel = ''; } // basen åpner alltid ved hovedkvarteret
   tab = name;
   $$('.tabbar [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $$('.screen').forEach((s) => { s.hidden = s.id !== 'scr-' + name; });
@@ -221,15 +223,6 @@ function updateBadges() {
 }
 
 // ---------------- BASE ----------------
-function backdrop(era) {
-  if (era.space) {
-    return `<div class="stars"></div><div class="stars s2"></div>
-    <svg class="ground" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 62Q100 40 200 52T400 46V100H0z" fill="var(--ground)" opacity=".55"/><path d="M0 80Q120 60 220 76T400 72V100H0z" fill="var(--ground)"/><ellipse cx="80" cy="86" rx="16" ry="4" fill="#000" opacity=".15"/><ellipse cx="300" cy="90" rx="22" ry="5" fill="#000" opacity=".15"/></svg>`;
-  }
-  return `<div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>
-  <svg class="ground" viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 58Q70 30 140 52T280 46T400 50V100H0z" fill="var(--ground)" opacity=".6"/><path d="M0 76Q110 54 210 72T400 68V100H0z" fill="var(--ground)"/></svg>`;
-}
-
 // ----- livet i basen: generalen inne i hovedkvarteret, innbyggere, hendelser og daglig bonus -----
 const QUIPS = {
   all: [
@@ -341,10 +334,15 @@ function maybeQuip(now) {
 function townsfolkHTML() {
   const pool = TOWN[S.era <= 0 ? 0 : S.era <= 3 ? 1 : S.era === 4 ? 2 : 3];
   const evOn = !!EV.currentEvent(S);
-  return pickN(pool, 2).map((k, i) => {
-    const d = (18 + Math.random() * 16) * (i ? -1 : 1);
-    const dur = 9 + Math.random() * 6;
-    return `<div class="walker w${i}${i === 0 && evOn ? ' away' : ''}" style="--d:${d.toFixed(0)}px;--dur:${dur.toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s">
+  const built = town.plots.filter((p) => p.kind === 'own');
+  const n = Math.min(9, 2 + Math.floor(built.reduce((a, p) => a + p.copies, 0) / 3));
+  // de to første går ved hovedkvarteret, resten ved bygningene
+  const spots = [-168, 158, ...pickN(built, n - 2).map((p) => p.x + (Math.random() - 0.5) * 60)].slice(0, n);
+  return spots.map((x, i) => {
+    const k = pool[Math.floor(Math.random() * pool.length)];
+    const d = (22 + Math.random() * 30) * (Math.random() < 0.5 ? -1 : 1);
+    const dur = 9 + Math.random() * 7;
+    return `<div class="walker w${i}${i === 0 && evOn ? ' away' : ''}" style="--px:${x.toFixed(0)};--d:${d.toFixed(0)}px;--dur:${dur.toFixed(1)}s;animation-delay:-${(Math.random() * dur).toFixed(1)}s">
       <button type="button" class="w-in" data-action="citizen" data-kind="${k}" aria-label="${t('citizen')}">${A.citizenArt(k)}</button><span class="emote" style="animation-delay:${(2 + Math.random() * 9).toFixed(1)}s">${EMOTES[Math.floor(Math.random() * EMOTES.length)]}</span></div>`;
   }).join('');
 }
@@ -450,15 +448,17 @@ function targetCardHTML() {
     <div class="tc-actions"><button class="btn btn-gold" data-action="era-done">${ico('star')} ${t('continue')}</button></div>`;
   const P = E.battlePower(S, r), D = E.battleDef(S, r), ch = E.winChance(P, D);
   const fill = Math.min(100, (P / (D * E.SAFE_RATIO)) * 100);
-  return `<div class="tc-head"><div class="tc-art">${enemyArtFor(r)}</div>
-    <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p>
-    ${S.tut >= 5 && E.eraProgress(S).total - E.eraProgress(S).done > 1 ? `<button type="button" class="link-btn pick-enemy" data-action="pick-target">${ico('swords')} ${t('switch_enemy')}</button>` : ''}</div></div>
-    <div class="vs-row"><span class="vs-me">${ico('swords')}<b>${fmt(P)}</b></span><span class="vs-mid">${t('vs')}</span><span class="vs-foe"><b>${fmt(D)}</b>${ico('skull')}</span></div>
-    <div class="meter"><div class="meter-fill ${chanceClass(ch)}" style="width:${fill}%"></div><span>${pct(ch)} ${t('win_chance')}</span></div>
+  const pick = S.tut >= 5 && E.eraProgress(S).total - E.eraProgress(S).done > 1;
+  return `<div class="tc-top"><div class="tc-art">${enemyArtFor(r)}</div>
+      <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3>${esc(L(r.name))}</h3>
+        ${pick ? `<button type="button" class="link-btn pick-enemy" data-action="pick-target">${ico('swords')} ${t('switch_enemy')}</button>` : bossChip(r)}</div>
+      <button class="btn btn-attack tc-go" data-action="attack" data-id="${r.id}" ${ch <= 0 ? 'disabled' : ''}>${ico('swords')}<span>${t('attack')}</span></button></div>
+    <div class="tc-vs"><span class="vs-me">${ico('swords')}<b>${fmt(P)}</b></span><div class="meter"><div class="meter-fill ${chanceClass(ch)}" style="width:${fill}%"></div><span>${pct(ch)} ${t('win_chance')}</span></div><span class="vs-foe"><b>${fmt(D)}</b>${ico('skull')}</span></div>
+    ${pick ? bossChip(r) : ''}
+    <p class="flavor">${esc(L(r.flavor))}</p>
     ${terrainHTML(r)}
     ${tacticHTML(r)}
-    <div class="tc-actions">
-      <button class="btn btn-attack" data-action="attack" data-id="${r.id}" ${ch <= 0 ? 'disabled' : ''}>${ico('swords')} ${t('attack')}</button>
+    <div class="tc-actions one">
       <button class="btn btn-soft" data-action="tab" data-tab="${ch >= 1 ? 'map' : 'army'}">${ch >= 1 ? t('to_map') : t('to_army')}</button>
     </div>`;
 }
@@ -475,36 +475,279 @@ function tapCardHTML() {
   </div>`;
 }
 
+// ---------------- BYEN ----------------
+// Bygningene du eier står på tomter rundt hovedkvarteret. Byen er bredere enn skjermen og kan sveipes.
+const BUB_MS = 8000, BUB_MAX = 5; // en mynt dukker opp omtrent hvert 8. sekund, høyst fem samtidig
+const PARADE_GAP = 74, PARADE_SPEED = 0.045; // avstand mellom troppene (px) og fart (px per ms)
+const town = { off: 0, vw: 0, z: 1, half: 0, plots: [], sel: '', bubs: {}, nextBub: 0, chain: 0, chainAt: 0, seen: null, seenKey: '', raf: 0, march: [] };
+const plotOf = (id) => town.plots.find((p) => p.id === id);
+
+function baseHeadHTML(era) {
+  const pr = E.eraProgress(S);
+  const regs = regionsOfEra(S.era), last = regs[regs.length - 1];
+  const bossWon = !!S.conquered[last.id];
+  const small = pr.done - (bossWon ? 1 : 0);
+  return `<div class="base-head pad">
+    <div class="bh-title"><div class="eyebrow">${t('chapter', { n: S.era + 1 })}${S.prestige ? ` · ${ico('star')} ${t('prestige_info', { p: S.prestige * 50 })}` : ''}</div>
+      <h1 class="era-title" style="font-size:${Math.min(34, Math.max(20, 300 / L(era.title).length)).toFixed(1)}px">${esc(L(era.title))}</h1></div>
+    <button type="button" class="bh-prog" data-action="open-tree" aria-label="${t('conquered_of', { a: pr.done, b: pr.total })}. ${t('open_tree')}">
+      <span class="bh-n">${t('conquered_of', { a: pr.done, b: pr.total })}</span>
+      <span class="bh-seg">${regs.slice(0, -1).map((_, i) => `<i class="${i < small ? 'on' : ''}"></i>`).join('')}<i class="boss ${bossWon ? 'on' : ''}">${ico('crown')}</i></span>
+      <span class="bh-more">${t('open_tree')} ›</span>
+    </button>
+  </div>`;
+}
+function bubHTML(id) {
+  const p = plotOf(id), b = town.bubs[id];
+  return p && b ? `<button type="button" class="coin-bub ${b.gold ? 'gold' : ''}" data-action="bub" data-id="${id}" style="--px:${p.x}" aria-label="${t('bub_collect')}">${ico(b.gold ? 'star' : 'coin')}</button>` : '';
+}
+function spotHTML(p, fresh = false) {
+  const b = BUILDING_BY_ID[p.id], art = A.buildingArt(p.id), left = `--px:${p.x}`;
+  if (p.kind === 'soon') return `<div class="spot soon" style="${left}"><span class="bld ghost">${art}</span><span class="spot-sign"><b>${t('soon_sign')}</b><i>${t('chapter', { n: p.era + 1 })}</i></span></div>`;
+  if (p.kind === 'sale') return `<button type="button" class="spot sale" data-action="spot" data-id="${p.id}" style="${left}" aria-label="${esc(L(b.name))}: ${t('for_sale')}"><span class="bld ghost">${art}</span><span class="spot-sign"><b>${t('for_sale')}</b><i>${money(E.costFor('b', p.id, 0, 1))}</i></span></button>`;
+  return `<button type="button" class="spot own${fresh ? ' fresh' : ''}${ERAS[S.era].space && p.era < 5 ? ' dome' : ''}${town.sel === p.id ? ' sel' : ''}" data-action="spot" data-id="${p.id}" style="${left}" aria-label="${esc(L(b.name))} ×${fmt(p.n)}">${SPOTS[p.copies].map(([x, y, s], i) => `<span class="bld${i < p.copies - 1 ? ' still' : ' last'}" style="--x:${x}px;--y:${y}px;--s:${s}">${art}</span>`).join('')}${fresh ? '<span class="puff"></span>' : ''}<span class="spot-n">×${fmt(p.n)}</span></button>`;
+}
+function signHTML() {
+  const pop = population(S);
+  return `${A.flagSvg('sign-flag')}<span class="vs-txt"><b>${esc(S.name)}</b><small>${esc(L(RANKS[rankOf(pop)].name))} · ${t('people', { n: fmt(pop) })}</small></span>${pBadge(S.prestige, 'small')}`;
+}
+function townHTML(era) {
+  town.plots = plotsOf(S);
+  town.half = townHalf(town.plots);
+  const seen = town.seenKey === S.era + ':' + S.prestige ? town.seen : null;
+  const fresh = (p) => !!seen && p.copies > (seen[p.id] || 0);
+  const first = seen && town.plots.find((p) => p.copies && !seen[p.id]); // en helt ny bygning: flytt byen så den synes
+  if (first) town.show = first.x; // vis det nye bygget
+  const html = `<div class="stage-wrap"><div class="stage ${era.space ? 'space' : ''}" id="stage">
+    <div class="town-sky">${era.space ? `<div class="stars"></div><div class="stars s2"></div>${townSky(S.era)}` : '<div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>'}</div>
+    <div class="town-far" id="town-far" style="--far:url(&quot;data:image/svg+xml,${encodeURIComponent(townFar(S.era))}&quot;)"><i></i><i></i><i></i><i></i></div>
+    <div class="town" id="town"><div class="town-world" id="town-world" style="--w:${town.half * 2}">
+      ${landSVG(S.era, town.half, S.name, { hi: t('town_hi'), bye: t('town_bye') })}
+      ${town.plots.map((p) => spotHTML(p, fresh(p))).join('')}
+      <button class="hq hq-fx-${hqFx()}" id="hq" type="button" aria-label="${t('tap_hint')}">${A.hq(era.hq)}${hqInsideHTML(era)}</button>
+      <div class="townsfolk" id="townsfolk">${townsfolkHTML()}</div>
+      <div class="hq-spot" id="stage-extras">${stageExtrasHTML()}</div>
+      <div id="town-bubs">${Object.keys(town.bubs).map(bubHTML).join('')}</div>
+    </div></div>
+    <div class="road-parade" id="parade" aria-hidden="true">${roadParadeHTML()}</div>
+    <div class="village-sign" id="village-sign">${signHTML()}</div>
+    <div class="stage-row"><span id="daily-slot">${dailyBtnHTML()}</span><span class="ev-buffs" id="ev-buffs">${evBuffsHTML()}</span></div>
+    <div id="ev-spot">${eventSpotHTML()}</div>
+    <div class="tap-hint" id="tap-hint">${S.tut < 5 ? t('tap_hint') : ico('tap')} <b id="tap-val">+${money(E.tapValue(S))}</b></div>
+    <div class="tap-combo" id="combo" hidden><b id="combo-x">×1</b><span class="combo-lbl">${t('tap_combo')} <i id="combo-n">0</i></span><span class="combo-bar"><i id="combo-fill"></i></span></div>
+    <button type="button" class="town-nav left" data-action="town-nav" data-dir="-1" aria-label="${t('town_left')}"></button>
+    <button type="button" class="town-nav right" data-action="town-nav" data-dir="1" aria-label="${t('town_right')}"></button>
+  </div>
+  <div class="town-panel" id="town-panel" hidden></div></div>`;
+  if (town.plots.some(fresh)) setTimeout(() => sfx.build(), 120);
+  town.seenKey = S.era + ':' + S.prestige;
+  town.seen = Object.fromEntries(town.plots.map((p) => [p.id, p.copies]));
+  return html;
+}
+// Troppene marsjerer langs veien. De flyttes for hvert bilde, så de følger byen når man sveiper.
+function roadParadeHTML() {
+  const owned = UNITS.filter((u) => S.units[u.id] > 0).sort((a, b) => E.unitPower(S, b) - E.unitPower(S, a)).slice(0, 4);
+  if (!owned.length) return '';
+  const n = Math.min(E.armySize(S), Math.ceil(((($('#scr-base').clientWidth || 390) + 130) / (PARADE_GAP * 0.84))));
+  return Array.from({ length: n }, (_, i) => `<div class="rp"><div class="m-in" style="animation-delay:${(i * 0.13).toFixed(2)}s">${A.unitArt(owned[i % owned.length].id, 'me')}</div></div>`).join('');
+}
+function moveParade(now) {
+  const n = town.march.length;
+  if (!n) return;
+  const gap = PARADE_GAP * town.z, span = Math.max(n * gap, town.vw + 130);
+  for (let i = 0; i < n; i++) {
+    const x = (((i * gap + (reducedMotion() ? 0 : now * PARADE_SPEED) - town.off) % span) + span) % span - 66;
+    town.march[i].style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
+  }
+}
+// Parallakse bak byen, og piler i kantene som viser hvor det er mer å se (og om det ligger mynter der)
+function syncTown() {
+  const el = $('#town');
+  if (!el) return;
+  town.off = el.scrollLeft - (town.half * town.z - town.vw / 2);
+  const far = $('#town-far');
+  if (far) far.style.transform = `translate3d(${(-town.off * 0.28).toFixed(1)}px,0,0)`;
+  const edge = { '-1': el.scrollLeft > 12, 1: el.scrollLeft < el.scrollWidth - el.clientWidth - 12 };
+  $$('.town-nav').forEach((b) => {
+    const dir = Number(b.dataset.dir);
+    const n = Object.keys(town.bubs).filter((id) => { const p = plotOf(id); return p && (p.x * town.z - town.off) * dir > town.vw / 2 + 4; }).length;
+    const home = -town.off * dir > town.vw * 0.62;
+    const html = `${home ? ico('base') : ''}<span class="chev">${dir < 0 ? '‹' : '›'}</span>${n ? `<span class="nav-n">${ico('coin')}${n}</span>` : ''}`;
+    b.hidden = !edge[dir];
+    if (b.dataset.sig !== html) { b.dataset.sig = html; b.innerHTML = html; }
+  });
+}
+function scrollTown(off, smooth = true) {
+  const el = $('#town');
+  if (el) el.scrollTo({ left: town.half * town.z - town.vw / 2 + off, behavior: smooth && !reducedMotion() ? 'smooth' : 'auto' });
+}
+function setupTown() {
+  const el = $('#town');
+  town.vw = el.clientWidth;
+  // størrelsen på byen følger skjermen, men de nærmeste tomtene skal alltid stikke fram på hver side
+  town.z = Math.max(0.84, Math.min(1.4, el.clientHeight / 262, (town.vw / 2 + 14) / (HQ_HALF + PLOT_W / 2)));
+  $('#stage').style.setProperty('--z', town.z.toFixed(3));
+  town.march = $$('#parade .rp');
+  if (town.show) { town.off = town.show * town.z - Math.sign(town.show) * Math.max(0, town.vw / 2 - 88 * town.z); town.show = 0; }
+  el.scrollLeft = town.half * town.z - town.vw / 2 + town.off;
+  syncTown();
+  moveParade(performance.now());
+  el.addEventListener('scroll', () => { if (!town.raf) town.raf = requestAnimationFrame(() => { town.raf = 0; syncTown(); }); }, { passive: true });
+  // dra med mus (finger sveiper av seg selv)
+  let drag = null;
+  el.addEventListener('pointerdown', (e) => { drag = e.pointerType === 'mouse' && !e.button ? { x: e.clientX, s: el.scrollLeft, on: false } : null; });
+  el.addEventListener('pointermove', (e) => {
+    if (!drag || !(e.buttons & 1)) return;
+    if (!drag.on && Math.abs(e.clientX - drag.x) > 7) { drag.on = true; el.classList.add('dragging'); }
+    if (drag.on) el.scrollLeft = drag.s - (e.clientX - drag.x);
+  });
+  const end = () => { el.classList.remove('dragging'); setTimeout(() => { drag = null; }, 0); };
+  el.addEventListener('pointerup', end); el.addEventListener('pointerleave', end);
+  el.addEventListener('click', (e) => {
+    if (drag && drag.on) { e.stopPropagation(); e.preventDefault(); return; }
+    if (!e.target.closest('[data-action], #hq')) closeTownPanel();
+  }, true);
+}
+function townNav(dir) {
+  sfx.click();
+  const goHome = -town.off * dir > town.vw * 0.62;
+  scrollTown(goHome ? 0 : town.off + dir * Math.max(PLOT_W * 1.5 * town.z, town.vw * 0.7));
+}
+// Mynter over bygningene: en liten bonus til den som er i byen
+function addBub(id, gold = Math.random() < 0.05) {
+  town.bubs[id] = { gold };
+  const box = $('#town-bubs');
+  if (box) box.insertAdjacentHTML('beforeend', bubHTML(id));
+}
+function townTick(now) {
+  if (S.tut >= 5 && !document.hidden) {
+    if (!town.nextBub) town.nextBub = now + 2500;
+    // kommer man tilbake til byen etter en stund, ligger det flere og venter
+    while (now >= town.nextBub) {
+      town.nextBub += BUB_MS * (0.7 + Math.random() * 0.6);
+      const free = town.plots.filter((p) => p.kind === 'own' && !town.bubs[p.id]);
+      if (Object.keys(town.bubs).length >= BUB_MAX || !free.length) { town.nextBub = Math.max(town.nextBub, now + BUB_MS * 0.5); break; }
+      free.sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+      addBub(free[Math.floor(Math.random() ** 1.7 * free.length)].id);
+      syncTown();
+    }
+  }
+  $$('.spot.sale').forEach((b) => b.classList.toggle('can', S.money >= E.costFor('b', b.dataset.id, 0, 1)));
+  if (town.sel) updateBuyButtons();
+}
+function collectBub(btn) {
+  const id = btn.dataset.id, b = town.bubs[id];
+  if (!b) return;
+  delete town.bubs[id];
+  const now = performance.now();
+  town.chain = now - town.chainAt < 2500 ? town.chain + 1 : 0;
+  town.chainAt = now;
+  const v = E.collectBubble(S, b.gold);
+  const r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  sfx.bubble(town.chain, b.gold);
+  if (S.settings.vibrate) buzz(b.gold ? 40 : 10);
+  floatText(x, y - 14, '+' + money(v), b.gold ? 'ft-crit' : 'ft-money');
+  coinsToHud(x, y, b.gold ? 9 : 3);
+  btn.classList.add('pop'); setTimeout(() => btn.remove(), 180);
+  syncTown(); updateHUD();
+}
+// Mynter som flyr fra et punkt på skjermen og opp til pengene øverst
+function coinsToHud(x, y, n = 3) {
+  const fx = $('#fx'), to = $('.hud-money .ico');
+  if (!fx || !to || !document.body.animate || reducedMotion() || fx.childElementCount > 40) return;
+  const r = to.getBoundingClientRect(), dx = r.left + r.width / 2 - x, dy = r.top + r.height / 2 - y;
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('div');
+    c.className = 'coin-fly'; c.innerHTML = ico('coin'); c.style.left = x + 'px'; c.style.top = y + 'px';
+    fx.appendChild(c);
+    const sx = (Math.random() - 0.5) * 70, sy = -20 - Math.random() * 40;
+    c.animate([{ transform: 'translate(-50%,-50%) scale(.5)' }, { transform: `translate(calc(-50% + ${sx}px),calc(-50% + ${sy}px)) scale(1)`, offset: 0.3 }, { transform: `translate(calc(-50% + ${dx}px),calc(-50% + ${dy}px)) scale(.7)` }], { duration: 620 + i * 55, easing: 'cubic-bezier(.4,0,.7,1)' }).onfinish = () => c.remove();
+  }
+}
+// Trykk på en tomt: bygningen spretter og lager sin egen lyd, og panelet nederst viser hva den gir og hva neste koster
+function tapSpot(btn) {
+  const id = btn.dataset.id, p = plotOf(id);
+  if (!p) return;
+  const bub = town.bubs[id] && $(`.coin-bub[data-id="${id}"]`);
+  if (bub) collectBub(bub);
+  if (S.settings.vibrate) buzz(10);
+  if (p.n) {
+    sfx.building(id);
+    if (!bub) { const r = btn.getBoundingClientRect(); floatText(r.left + r.width / 2, r.top + 12, `+${money(E.buildingIncome(S, BUILDING_BY_ID[id]))}/s`, 'ft-money'); }
+    if (btn.animate && !reducedMotion()) $$('.bld', btn).forEach((el, i) => { const base = getComputedStyle(el).transform; el.animate([{ transform: base }, { transform: base + ' scale(1.14,.84)' }, { transform: base + ' translateY(-13px) scale(.94,1.1)' }, { transform: base }], { duration: 380, delay: i * 35, easing: 'ease-out' }); });
+  } else sfx.click();
+  openTownPanel(id);
+}
+function townPanelHTML(id) {
+  const b = BUILDING_BY_ID[id], n = E.owned(S, 'b', id);
+  const nxt = E.nextMilestone(n), prev = E.prevMilestone(n);
+  return `<span class="tp-art">${A.buildingArt(id)}</span>
+    <span class="tp-body"><b>${esc(L(b.name))}${n ? ` ×${fmt(n)}` : ''}</b>
+      <small>${n ? t('total_income', { v: money(E.buildingIncome(S, b)) }) : t('each_income', { v: money(b.income * pm()) })}</small>
+      <span class="ms"><span class="ms-fill" style="width:${nxt ? ((n - prev) / (nxt - prev)) * 100 : 100}%"></span><span>${nxt ? t('milestone_short', { n: nxt - n }) : t('milestone_done')}</span></span></span>
+    <button type="button" class="buy-btn" data-action="buy" data-kind="b" data-id="${id}"><span class="lbl"></span><span class="price"></span></button>
+    <button type="button" class="tp-x" data-action="town-close" aria-label="${t('close')}">×</button>`;
+}
+function openTownPanel(id) {
+  town.sel = id;
+  $$('.spot').forEach((el) => el.classList.toggle('sel', el.dataset.id === id));
+  const el = $('#town-panel');
+  if (!el) return;
+  el.innerHTML = townPanelHTML(id);
+  el.hidden = false;
+  updateBuyButtons();
+  // flytt byen litt hvis tomta ligger halvveis utenfor skjermen
+  const x = plotOf(id).x * town.z, d = x - town.off, lim = town.vw / 2 - 84 * town.z;
+  if (Math.abs(d) > lim) scrollTown(x - Math.sign(d) * Math.max(0, lim));
+}
+function closeTownPanel() {
+  town.sel = '';
+  const el = $('#town-panel');
+  if (el) el.hidden = true;
+  $$('.spot.sel').forEach((x) => x.classList.remove('sel'));
+}
+// Etter et kjøp mens man står i byen: tegn tomta på nytt, med støvsky når det kommer et nytt hus
+function townBought(id) {
+  const old = plotOf(id);
+  if (!old || !$('#town')) return;
+  const x = old.x, was = old.copies;
+  town.plots = plotsOf(S);
+  const p = plotOf(id);
+  p.x = x;
+  const el = $(`.spot[data-id="${id}"]`);
+  if (el) el.outerHTML = spotHTML(p, p.copies > was);
+  if (p.copies > was) sfx.build();
+  town.seen = Object.fromEntries(town.plots.map((q) => [q.id, q.copies]));
+  if (town.sel === id) { const el2 = $('#town-panel'); if (el2) { el2.innerHTML = townPanelHTML(id); updateBuyButtons(); } }
+  refreshSign();
+}
+function refreshSign() { const el = $('#village-sign'); if (el) el.innerHTML = signHTML(); }
+// Byen får en ny tittel når folketallet passerer en grense (Grend, Landsby, By …)
+function checkTownRank() {
+  const r = rankOf(population(S));
+  if (r <= (S.rank || 0)) return;
+  S.rank = r;
+  S.gems = (S.gems || 0) + RANK_GEMS;
+  setTimeout(() => sfx.rankUp(), 260);
+  toast(t('rank_up', { town: S.name, rank: L(RANKS[r].name), n: RANK_GEMS }), 'gold');
+  const el = $('#village-sign');
+  if (el) { refreshSign(); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+}
+const RANK_GEMS = 3;
+
 function renderBase() {
   const era = ERAS[S.era];
-  const pr = E.eraProgress(S);
-  $('#scr-base').innerHTML = `<div class="pad">
-    <div class="era-banner">
-      <div class="eyebrow">${t('chapter', { n: S.era + 1 })}${S.prestige ? ` · ${ico('star')} ${t('prestige_info', { p: S.prestige * 50 })}` : ''}</div>
-      <h1 class="era-title">${esc(L(era.title))}</h1>
-      <p class="era-goal">${esc(L(era.goal))}</p>
-      <div class="progress"><div class="progress-fill" style="width:${(pr.done / pr.total) * 100}%"></div><span>${t('conquered_of', { a: pr.done, b: pr.total })}</span></div>
-      <button type="button" class="link-btn tree-link" data-action="open-tree">${ico('tree')} ${t('open_tree')}</button>
-    </div>
-  </div>
-  <div class="stage ${era.space ? 'space' : ''}" id="stage">
-    ${backdrop(era)}
-    <div class="village-sign">${A.flagSvg('sign-flag')}<span>${esc(S.name)}</span>${pBadge(S.prestige, 'small')}</div>
-    <div class="stage-row"><span id="daily-slot">${dailyBtnHTML()}</span><span class="ev-buffs" id="ev-buffs">${evBuffsHTML()}</span></div>
-    <div class="townsfolk" id="townsfolk">${townsfolkHTML()}</div>
-    <button class="hq hq-fx-${hqFx()}" id="hq" type="button" aria-label="${t('tap_hint')}">${A.hq(era.hq)}${hqInsideHTML(era)}</button>
-    <div id="stage-extras">${stageExtrasHTML()}</div>
-    <div id="ev-spot">${eventSpotHTML()}</div>
-    <div class="tap-hint" id="tap-hint">${t('tap_hint')} <b id="tap-val">+${money(E.tapValue(S))}</b></div>
-    <div class="tap-combo" id="combo" hidden><b id="combo-x">×1</b><span class="combo-lbl">${t('tap_combo')} <i id="combo-n">0</i></span><span class="combo-bar"><i id="combo-fill"></i></span></div>
-    <div class="parade" id="parade">${paradeHTML()}</div>
-  </div>
+  $('#scr-base').innerHTML = `${baseHeadHTML(era)}
+  <div class="base-line pad" id="base-line">${esc(L(era.goal))}</div>
+  ${townHTML(era)}
   <div class="pad stack">
     <div class="card target-card" id="target-card">${targetCardHTML()}</div>
     ${S.tut >= 5 ? `<div class="card pu-card" id="pu-card">${puCardHTML()}</div>` : ''}
     ${S.tut >= 5 ? `<div id="boost-wrap">${boostCardHTML()}</div>` : ''}
     <div id="tap-card-wrap">${tapCardHTML()}</div>
   </div>`;
+  setupTown();
+  if (town.sel && plotOf(town.sel)) openTownPanel(town.sel); else town.sel = '';
   const hq = $('#hq');
   hq.addEventListener('pointerdown', onTap);
   hq.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } });
@@ -809,6 +1052,7 @@ function doBuy(kind, id, btn) {
   }
   if (btn) { const r = btn.getBoundingClientRect(); floatText(r.left + r.width / 2, r.top, kind === 'b' ? '+' + fmt(got) : '+' + fmt(got), 'ft-buy'); }
   refreshCard(kind, id);
+  if (kind === 'b') { if (tab === 'base') townBought(id); checkTownRank(); }
   updateHUD();
   updateBadges();
   updateTutorial();
@@ -3566,6 +3810,7 @@ function updateLive() {
     const tb = $('[data-action="buytap"]');
     if (tb && S.tapLevel < E.TAP_MAX) tb.classList.toggle('cant', S.money < E.tapCost(S.tapLevel));
     updatePuLive();
+    townTick(performance.now());
     const bw = $('#boost-wrap');
     if (bw) { const bs = E.adBoostActive(S) ? Math.ceil((S.adBoostUntil - Date.now()) / 1000) : -1; if (bs !== lastSig.boost) { lastSig.boost = bs; bw.innerHTML = boostCardHTML(); } }
   } else if (tab === 'build' || tab === 'army') {
@@ -3583,6 +3828,7 @@ function frame(now) {
     E.tick(S, dt);
     liveAcc += dt; saveAcc += dt; badgeAcc += dt;
     if (liveAcc >= 0.12) { liveAcc = 0; updateLive(); }
+    if (tab === 'base' && !modalCount) moveParade(now);
     if (combo > 0 && now - lastTapAt > E.COMBO_GAP) {
       combo = Math.max(0, combo - dt * Math.max(14, combo * 1.6));
       if (combo < 1) combo = 0;
@@ -3625,6 +3871,10 @@ function onAction(e) {
     }
     case 'attack': openDeploy(btn.dataset.id); break;
     case 'select': selectRegion(btn.dataset.id); break;
+    case 'spot': tapSpot(btn); break;
+    case 'bub': collectBub(btn); break;
+    case 'town-nav': townNav(Number(btn.dataset.dir)); break;
+    case 'town-close': sfx.click(); closeTownPanel(); break;
     case 'map-details': {
       // trykk på fienden i angrepslinja: vis områdearket med terreng, korridorer og taktikk
       const id = btn.dataset.id;
@@ -3918,6 +4168,8 @@ function boot(hotData) {
       event: (id) => { EV.startEvent(S, Date.now(), Math.random, id || null); persist(); onEventSpawn(); return S.ev.cur; },
       daily: (last = '', streak = 0) => { S.daily = { last, streak, total: S.daily.total || 0 }; refreshDailyBtn(); updateBadges(); },
       combo: (n) => { combo = n; lastTapAt = performance.now(); updateCombo(); },
+      town: () => { town.seen = null; town.seenKey = ''; town.off = 0; town.sel = ''; town.bubs = {}; }, // glem hva som sto i byen (tester)
+      income: () => E.incomePerSec(S),
       gen: (g) => { S.general = g; applySkins(); renderTab(); },
       quip: () => { nextQuip = 0; maybeQuip(performance.now()); return $('#gen-say')?.textContent; },
       sounds: () => ({ ...played }),
