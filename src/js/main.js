@@ -21,6 +21,7 @@ import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, 
 import { createField } from './battlefx.js';
 import { createHappen, HAPPENINGS } from './happen.js';
 import { createSky, SKY_SAY } from './sky.js';
+import { TWISTS, twistOf, twistIcon, createTwist, TWIST_REGIONS } from './twists.js';
 import * as G from './goals.js';
 import { trophyArt } from './trophyart.js';
 import * as NEWS from './news.js';
@@ -445,10 +446,11 @@ function paradeHTML() {
 }
 
 // ---------------- STRATEGI ----------------
+const twChip = (r) => { const w = twistOf(r); return w ? `<span class="terrain-chip tw-chip" style="--tc:${w.color}">${twistIcon(w.id)}${esc(L(w.name))}</span>` : ''; };
 function terrainHTML(r) {
-  const T = TERRAINS[r.terrain];
+  const T = TERRAINS[r.terrain], w = twistOf(r);
   if (!T) return '';
-  return `<div class="terrain-row"><span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span><span class="terrain-best">${t('strong_here')}</span>${Object.entries(T.bonus).map(([c, b]) => `<span class="cls-chip">${ico('cls_' + c)}${esc(L(CLASSES[c].name))} +${Math.round(b * 100)} %</span>`).join('')}</div>`;
+  return (w ? `<div class="terrain-row tw-row">${twChip(r)}<span class="tw-how">${esc(L(w.how))}</span></div>` : '') + `<div class="terrain-row"><span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span><span class="terrain-best">${t('strong_here')}</span>${Object.entries(T.bonus).map(([c, b]) => `<span class="cls-chip">${ico('cls_' + c)}${esc(L(CLASSES[c].name))} +${Math.round(b * 100)} %</span>`).join('')}</div>`;
 }
 const LANE_KEYS = ['lane_0', 'lane_1', 'lane_2'];
 function lanesPreviewHTML(r) {
@@ -2046,7 +2048,7 @@ function renderDeploy() {
   const over = E.overmatch(ev.P, ev.D, ev.chance);
   el.innerHTML = `<div class="modal-head"><h2 class="h2">${t('deploy_title')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
     <div class="deploy-body">
-    <div class="deploy-sub"><b>${esc(L(r.name))}</b>${bossChip(r)}${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="deploy-rule">${t('deploy_rule')}</span></div>
+    <div class="deploy-sub"><b>${esc(L(r.name))}</b>${bossChip(r)}${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}${twChip(r)}<span class="deploy-rule">${t('deploy_rule')}</span></div>
     <div class="deploy-field">${ev.lanes.map((ln, l) => {
       if (!ln.share) return `<div class="dlane empty" data-lane="${l}"><div class="dlane-name">${t(LANE_KEYS[l])}</div><div class="dlane-emptytxt">${t('lane_empty')}</div></div>`;
       const LT = LANE_TYPES[ln.type];
@@ -2190,6 +2192,7 @@ function wireDeploy(m) {
 // Treff på rad gir kombo. Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap
 // og flere stjerner. Reglene står i engine.js. Troppene, skuddene og eksplosjonene tegnes av battlefx.js.
 const PRE_MS = 1000;
+const TWIST_PRE_MS = 3300;
 const BOSS_PRE_MS = 3000;
 const TAP_DMG = 0.022;
 const THROW_DMG = 0.014;
@@ -2271,7 +2274,10 @@ function showBattle(r, prep) {
   const scene = sceneFor(r);
   const T = TERRAINS[r.terrain];
   const ab = prep.ability ? C.ABILITIES[prep.ability] : null;
-  const pre = boss ? BOSS_PRE_MS : PRE_MS;
+  const twist = boss ? null : twistOf(r), met = twist ? S.stats['twn_' + twist.id] || 0 : 0;
+  const teach = !!twist && met < 2; // de to første gangene man møter en vri, forklares den før kampen starter
+  if (twist) S.stats['twn_' + twist.id] = met + 1;
+  const pre = boss ? BOSS_PRE_MS : teach ? TWIST_PRE_MS : PRE_MS;
   const ov = document.createElement('div');
   ov.className = 'battle live' + (scene.space ? ' space' : '') + (boss ? ' bossfight' : '');
   ov.dataset.song = boss ? 'boss' : r.era >= 5 ? 'space' : 'battle';
@@ -2285,12 +2291,12 @@ function showBattle(r, prep) {
   const title = boss ? bName : L(r.name);
   const call = say('call', 'battle_go');
   const callHTML = `<div class="battle-call${call.length > 8 ? ' long' : ''}">${esc(call)}</div>`;
-  const showHint = boss || S.stats.won + S.stats.lost < 8;
+  const showHint = boss || twist || S.stats.won + S.stats.lost < 8;
   ov.innerHTML = `<div class="battle-bg">${sceneHTML(r)}</div>
   <div class="battle-inner">
     <div class="battle-top">
       <button type="button" class="bt-corner" data-ab="retreat">${ico('flag')}<span>${t('ab_retreat')}</span></button>
-      <div class="battle-head"><h2${title.length > 11 ? ' class="long"' : ''}>${esc(title)}</h2><div class="eyebrow">${boss ? esc(L(r.name)) + ' · ' : ''}${esc(L(TACTICS[prep.tactic].name))}${T && !boss ? ' · ' + esc(L(T.name)) : ''}</div></div>
+      <div class="battle-head"><h2${title.length > 11 ? ' class="long"' : ''}>${esc(title)}</h2><div class="eyebrow">${boss ? esc(L(r.name)) + ' · ' : ''}${esc(L(TACTICS[prep.tactic].name))}${twist ? ' · ' + esc(L(twist.name)) : T && !boss ? ' · ' + esc(L(T.name)) : ''}</div></div>
       <button type="button" class="bt-corner" data-ab="skip">${ico('ffwd')}<span>${t('ab_skip')}</span></button>
     </div>
     <div class="battle-bars">
@@ -2303,9 +2309,9 @@ function showBattle(r, prep) {
       <div class="targets"></div>
       <div class="warn" hidden><span class="warn-txt"></span><span class="warn-bar"><span></span></span></div>
       <div class="boss-say" hidden></div>
-      ${boss ? `<div class="boss-intro"><span class="bi-tag">${ico('crown')} ${t('boss_fight')}</span><b>${esc(bName)}</b><i>${esc(L(boss.tag))}</i></div>` : callHTML}
+      ${boss ? `<div class="boss-intro"><span class="bi-tag">${ico('crown')} ${t('boss_fight')}</span><b>${esc(bName)}</b><i>${esc(L(boss.tag))}</i></div>` : teach ? `<div class="boss-intro tw-intro" style="--tc:${twist.color}"><span class="bi-tag">${t('tw_new')}</span><span class="tw-big">${twistIcon(twist.id)}<b>${esc(L(twist.name))}</b></span><strong>${esc(L(twist.how))}</strong><i>${esc(L(twist.long))}</i></div>` : callHTML}
     </div>
-    ${showHint ? `<p class="battle-hint">${boss ? t('boss_hint') : prep.specials.length ? t('battle_hint2') : t('battle_hint')}</p>` : ''}
+    ${showHint ? `<p class="battle-hint">${boss ? t('boss_hint') : twist ? esc(L(twist.how)) : prep.specials.length ? t('battle_hint2') : t('battle_hint')}</p>` : ''}
     <div class="ability-bar">
       <button type="button" class="ability arty" data-ab="arty"><span class="ab-ico">${ico('boom')}</span><b>${t('ab_arty')}</b><span class="ab-cd"></span></button>
       <button type="button" class="ability shield" data-ab="shield"><span class="ab-ico">${ico('shield')}</span><b>${t('ab_shield')}</b><span class="ab-cd"></span></button>
@@ -2327,13 +2333,13 @@ function showBattle(r, prep) {
     field, before: $('.battle-inner', ov), reduced: reducedMotion(),
     lanes: prep.lanes.map((ln, l) => ({ share: ln.share, me: ln.share ? mine[l] : [], foe: ln.share ? laneFoes(r, ln.type, l, !!boss) : [] })),
     boss: boss ? { svg: bossArt(boss.id), spots: boss.spots } : null, throwSvg: boss ? throwArt(boss.throw) : '',
-    flag: A.flagSvg('flag-svg'), missile: A.missileArt(), weather: weatherFor(r), lane: scene.lane, dirt: scene.ground[1],
+    flag: A.flagSvg('flag-svg'), missile: A.missileArt(), weather: twist && twist.id === 'ice' ? 'snow' : weatherFor(r), lane: scene.lane, dirt: scene.ground[1],
     onStar: () => sfx.star(3),
   });
   battleFx = fx;
   const st = {
     t: -pre, last: 0, score: 0, hp: 1, done: false, combo: 1, bestCombo: 1, lastHit: -1e9, hits: 0, arty: 0,
-    artyReady: 400, shieldUntil: -1, shieldReady: 0, nextSp: 0, warn: null, blocked: 0, missed: 0, phase: 1, roared: false, called: !boss,
+    artyReady: 400, shieldUntil: -1, shieldReady: 0, nextSp: 0, warn: null, blocked: 0, missed: 0, phase: 1, roared: false, called: !boss && !teach, lent: 0,
     genUsed: false, air: false, stunUntil: -1, cancelled: {}, nextSpawn: 150, nextVolley: 60, nextFoe: 700,
   };
   const words = getLang() === 'en' ? ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'CRASH!', 'WHAM!'] : ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'KRASJ!', 'PANG!'];
@@ -2391,15 +2397,16 @@ function showBattle(r, prep) {
     targets.appendChild(b);
     return b;
   };
-  const hitTarget = (m) => {
+  const hitTarget = (m, force) => {
     if (m.dead || st.done || st.t < 0) return;
+    if (tw && force !== true && tw.block(m)) return;
     m.dead = true;
     st.hits++;
     if (st.t - st.lastHit <= 1400) bump(0.15); else { st.combo = 1; bump(0); }
     st.lastHit = st.t;
     const lane = m.u.boss ? myLanes[st.hits % Math.max(1, myLanes.length)] : m.u.l;
     const p = fx.hit(m.u, words[st.hits % words.length]);
-    dmg(TAP_DMG * st.combo * early(), p.x, p.y - 20);
+    dmg(TAP_DMG * st.combo * early() * (tw ? tw.mult(m) : 1), p.x, p.y - 20);
     sfx.hit();
     sfx.gun(laneGun(lane));
     vib(12);
@@ -2411,9 +2418,17 @@ function showBattle(r, prep) {
     if (!u) return;
     const m = { u, size: TARGET_PX, until: st.t + 1500 };
     m.b = tapBtn('target' + (u.boss ? ' weak' : ''), t('target_label'), '<span class="target-ring"></span>', m.size, () => hitTarget(m));
+    tw?.dress(m);
     live.push(m);
     place(m);
   };
+
+  // ----- vrien i kampen (twists.js) -----
+  // livet man mister til en vri, telles for seg selv, så en vri aldri kan snu en kamp man ellers ville vunnet
+  const tw = twist ? createTwist(twist.id, {
+    fx, st, live, ov, artyBtn, tapBtn, dmg, bump, breakCombo, sfx, vib, words, label: L(twist.name), say: (k) => t('tw_' + k),
+    hurt: (v) => { st.hp -= v; st.lent += v; ov.classList.remove('hurt'); void ov.offsetWidth; ov.classList.add('hurt'); },
+  }) : null;
 
   // ----- fiendens spesialangrep -----
   // stormangrep: kapteinen må treffes tre ganger før han er framme
@@ -2540,9 +2555,10 @@ function showBattle(r, prep) {
     cancelAnimationFrame(raf);
     let perf;
     if (kind === 'skip') {
-      const a = E.finishAuto(prep, { t: Math.max(0, st.t), score: st.score, hp: st.hp, nextSp: st.warn ? st.warn.k : st.nextSp, cancelled: st.cancelled });
+      const a = E.finishAuto(prep, { t: Math.max(0, st.t), score: st.score, hp: st.hp + st.lent, nextSp: st.warn ? st.warn.k : st.nextSp, cancelled: st.cancelled });
       perf = { score: a.score, hp: a.hp };
     } else perf = { score: st.score, hp: st.hp, retreat: kind === 'retreat' };
+    tw?.end();
     targets.innerHTML = '';
     warnEl.hidden = true;
     ov.classList.remove('enraged');
@@ -2552,6 +2568,7 @@ function showBattle(r, prep) {
     if (!res) { ov.remove(); hideBehind(false); modalCount = Math.max(0, modalCount - 1); renderTab(); return; }
     Object.assign(res, { hits: st.hits, arty: st.arty, bestCombo: st.bestCombo, blocked: st.blocked, specials: st.blocked + st.missed });
     S.stats.blocked = (S.stats.blocked || 0) + st.blocked;
+    if (twist && res.win) { S.stats.twists = (S.stats.twists || 0) + 1; S.stats['tww_' + twist.id] = 1; }
     lastBattle = res;
     persist();
     foeFill.style.width = res.win ? '0%' : Math.max(6, (1 - Math.min(1, res.score / prep.need)) * 100) + '%';
@@ -2594,6 +2611,8 @@ function showBattle(r, prep) {
         if (st.t >= w.impact) resolveWarn();
       }
       if (boss) bossPhase();
+      tw?.tick(d);
+      if (st.hp <= 0 && st.lent > 0) { st.hp += st.lent; st.lent = 0; fx.text(fx.size.w * 0.3, fx.size.h * 0.3, t('tw_last'), 'good'); sfx.shieldUp(); }
     }
     fx.set(Math.min(1, st.score / prep.need), Math.max(0, st.hp));
     fx.shield(st.t <= st.shieldUntil && st.t >= 0);
@@ -2602,7 +2621,7 @@ function showBattle(r, prep) {
     const stars = E.starsFor(st.hp);
     liveStars.forEach((x, i) => x.classList.toggle('on', i < stars));
     const cd = st.artyReady - st.t;
-    artyBtn.disabled = cd > 0 || st.t < 0;
+    artyBtn.disabled = cd > 0 || st.t < 0 || !!tw?.holds();
     artyBtn.classList.toggle('ready', cd <= 0 && st.t >= 0);
     artyCd.textContent = cd > 0 && st.t >= 0 ? Math.ceil(cd / 1000) : '';
     const sc = st.shieldReady - st.t;
@@ -2613,8 +2632,8 @@ function showBattle(r, prep) {
     raf = requestAnimationFrame(step);
   };
   raf = requestAnimationFrame(step);
-  // sjefens innledning kan trykkes bort
-  if (boss) ov.addEventListener('pointerdown', () => { if (st.t < -560 && st.t > -pre + 500) st.t = -560; });
+  // sjefens innledning og forklaringen av en vri kan trykkes bort
+  if (boss || teach) ov.addEventListener('pointerdown', () => { if (st.t < -560 && st.t > -pre + 500) st.t = -560; });
   ov.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ab]');
     if (!b || st.done) return;
@@ -2622,9 +2641,10 @@ function showBattle(r, prep) {
     if (id === 'skip') { sfx.click(); finish('skip'); return; }
     if (id === 'retreat') { sfx.click(); finish('retreat'); return; }
     if (st.t < 0) return;
-    if (id === 'arty' && st.t >= st.artyReady) {
+    if (id === 'arty' && st.t >= st.artyReady && !tw?.holds()) {
       st.artyReady = st.t + prep.artyCd;
       st.arty++;
+      tw?.arty();
       sfx.whistle();
       fx.artillery(4, (x, y) => {
         if (st.done) return;
@@ -2664,7 +2684,7 @@ function showBattle(r, prep) {
         dmg(ABILITY_DMG.bribe, p.x, p.y);
         sfx.bribe();
       } else if (kind === 'nuts') {
-        [...live].filter((m) => !m.cap).forEach(hitTarget);
+        [...live].filter((m) => !m.cap).forEach((m) => hitTarget(m, true));
         fx.nuts();
         dmg(ABILITY_DMG.nuts, p.x, p.y);
         sfx.nuts();
@@ -3827,6 +3847,7 @@ function socialSettingsHTML() {
 const DEV_SOUNDS = [
   ['Skudd', [...UNITS.map((u) => 'gun:' + u.id), 'gun:foe']],
   ['Kamp', ['hit', 'pew', 'boom', 'alarm', 'shield', 'shieldUp', 'laser', 'nuts', 'bribe', 'star:1', 'star:3', 'march', 'victory', 'defeat', 'fanfare']],
+  ['Vrier', ['crack', 'klang', 'monkey', 'stone', 'meteor'].map((k) => 'tw:' + k)],
   ['Musikk (trykk igjen for å stoppe)', SONG_IDS.map((id) => 'song:' + id)],
   ['Sjefene', [...Object.values(BOSSES).map((b) => 'roar:' + b.id), 'toss', 'whistle', 'launch']],
   ['Kasser', ['crateShake', 'crateOpen', 'reveal:0', 'reveal:1', 'reveal:2', 'reveal:3', 'reveal:4', 'equip', 'swish', 'crate']],
@@ -3858,6 +3879,7 @@ function devPanelHTML() {
     <div class="dev-info" id="dev-info">${devInfoHTML()}</div>
     ${sec('Ressurser', btn('money1h', '+1 time inntekt') + btn('money1d', '+1 døgn inntekt') + btn('gems', '+1000 edelstener') + btn('medals', '+10 medaljer') + btn('crates', '+3 av hver kasse') + btn('pus', 'Alle powerups ×3') + btn('skins', 'Alle skins') + btn('tapmax', 'Maks trykk-kraft'))}
     ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
+    ${sec('Kamp med vri', TWISTS.map((x) => btn('twist', esc(L(x.name)), ` data-w="${x.id}"`)).join(''))}
     ${sec('Kapittel', ERAS.map((e, i) => btn('era', `${i + 1}. ${esc(L(e.name))}`, ` data-n="${i}"`)).join('') + btn('winall1', 'Ta alle unntatt én') + btn('finishera', 'Fullfør kapittelet') + btn('prestige', 'Klar for prestisje') + btn('prestigeplus', 'Prestisje +1'))}
     ${sec('Basen', `<select id="dev-ev" class="dev-select" aria-label="Hendelse">${EV.EVENTS.map((x) => `<option value="${x.id}">${esc(L(x.title))}</option>`).join('')}</select>` + btn('event', 'Start hendelsen') + btn('eventrnd', 'Tilfeldig hendelse') + btn('daily', 'Daglig bonus igjen') + btn('daily7', 'Dag 7 i dag') + btn('crate', 'Forsyningskasse') + btn('quip', 'Generalen sier noe') + btn('combo', 'Kombo ×3') + btn('crit', 'Neste trykk: kritisk') + btn('mega', 'Neste trykk: mega') + btn('away1', 'Borte i 1 time') + btn('away8', 'Borte i 8 timer') + btn('goalsdone', 'Oppdragene er klare') + btn('trophies', 'Alle trofeer'))}
     ${sec('Påfunn i byen', HAPPENINGS.map((x) => btn('happen', esc(L(x.name)), ` data-h="${x.id}"`)).join(''))}
@@ -3995,6 +4017,7 @@ function devAction(id, btn) {
     case 'daily': S.daily = { ...S.daily, last: D.prevDay(new Date()) }; refreshDailyBtn(); break;
     case 'daily7': S.daily = { last: D.prevDay(new Date()), streak: 6, total: S.daily.total || 0 }; refreshDailyBtn(); close = true; setTimeout(openDaily, 150); break;
     case 'crate': nextCrate = 0; close = true; break;
+    case 'twist': { const id2 = TWIST_REGIONS.find((q) => twistOf(q).id === btn.dataset.w); S.stats['twn_' + btn.dataset.w] = 0; devEra(REGION_BY_ID[id2].era); devArmy(id2, 1.15); close = true; setTimeout(() => startBattle(id2), 200); break; }
     case 'happen': { const hid = btn.dataset.h; close = true; setTab('base'); setTimeout(() => happen.start(hid), 250); break; }
     case 'sky': { const k = btn.dataset.k; close = true; setTab('base'); if (k === 'rain' || k === 'snow') sky.setWet(k, 40); else if (k === 'bow') sky.bow(); else if (k === 'dry') sky.setWet(''); else sky.set(k); break; }
     case 'quip': nextQuip = 0; close = true; setTab('base'); setTimeout(() => maybeQuip(performance.now()), 200); break;
@@ -4061,7 +4084,7 @@ function openEnemyPicker() {
       return `<button type="button" class="enemy-pick${cur && cur.id === r.id ? ' on' : ''}" data-action="set-target" data-id="${r.id}" aria-pressed="${!!(cur && cur.id === r.id)}">
         <span class="ep-art">${enemyArtFor(r)}</span>
         <span class="ep-info"><b>${esc(L(r.name))}</b>${bossChip(r)}<span class="ep-flavor">${esc(L(r.flavor))}</span>
-          <span class="ep-row"><span class="ep-def">${ico('skull')}${fmt(E.battleDef(S, r))}</span>${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="ep-rew">${ico('coin')}+${money(r.income * pm())}/s</span></span></span>
+          <span class="ep-row"><span class="ep-def">${ico('skull')}${fmt(E.battleDef(S, r))}</span>${T ? `<span class="terrain-chip" style="--tc:${T.color}">${esc(L(T.name))}</span>` : ''}<span class="ep-rew">${ico('coin')}+${money(r.income * pm())}/s</span>${twChip(r)}</span></span>
         <span class="ep-ch ${chanceClass(ch)}">${pct(ch)}</span>
       </button>`;
     }).join('')}</div>`, 'enemy-modal');
@@ -4709,6 +4732,8 @@ function boot(hotData) {
       // start en kamp direkte: styrken settes til power × det området krever, fordelt på de beste troppetypene
       fight: (id, power = 1) => { const e = devArmy(id, power); if (e) return e; startBattle(id); return null; },
       field: () => battleFx && battleFx.counts,
+      army: (id, power) => { devArmy(id, power); return E.chanceFor(S, id); },
+      twist: (id) => twistOf(id)?.id || '',
       ownAll: () => { for (const k of C.SKINS) if (!k.prestige) S.skins.owned[k.id] = S.skins.owned[k.id] || 1; },
     };
     // teller hvilke lyder som spilles (for automatiske tester)

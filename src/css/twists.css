@@ -1,0 +1,56 @@
+/* Vriene i kampene (twists.js) */
+.tw-ico { display: inline-grid; place-items: center; flex: none; width: 19px; height: 19px; }
+.tw-ico svg { width: 100%; height: 100%; overflow: visible; }
+.tw-chip { display: inline-flex; align-items: center; gap: 5px; }
+.tw-row { flex-wrap: nowrap; }
+.tw-row .tw-chip { flex: none; }
+.tw-how { min-width: 0; line-height: 1.15; }
+
+/* forklaringen før kampen de første gangene */
+.tw-intro { gap: 6px; border-block-color: var(--tc); }
+.tw-intro .bi-tag { background: #7a4be0; }
+.tw-big { display: flex; align-items: center; gap: 12px; }
+.tw-big .tw-ico { width: 58px; height: 58px; padding: 7px; background: var(--tc); border: 3px solid var(--ink); border-radius: 16px; box-shadow: 0 0 0 3px #fff; }
+.boss-intro.tw-intro b { font-size: min(34px, 8.4vw); text-align: left; }
+.tw-intro strong { font-size: 18px; font-weight: 700; line-height: 1.2; }
+
+/* ting man trykker på */
+.tw-item { position: absolute; left: 0; top: 0; z-index: 4; margin: 0; padding: 0; border: 0; background: none; cursor: crosshair; pointer-events: auto; touch-action: none; will-change: transform; }
+.tw-item svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.tw-item.gone, .tw-item.got { pointer-events: none; opacity: 0; transition: opacity 0.2s; }
+.tw-item.got svg { transform: scale(1.5); transition: transform 0.2s; }
+.tw-cow .hp-legs path { animation-duration: 0.3s; }
+.tw-cow.scared .hp-legs path { animation-duration: 0.09s; }
+.tw-drop svg { height: 128%; margin-top: -14%; }
+.tw-wall { z-index: 3; }
+.tw-wall svg { height: 112%; margin-top: -12%; }
+.tw-wall .wc { opacity: 0; }
+.tw-wall[data-crack='1'] .c1, .tw-wall[data-crack='2'] .c1, .tw-wall[data-crack='2'] .c2, .tw-wall[data-crack='3'] .wc { opacity: 1; }
+.tw-flame { position: absolute; left: 50%; top: 50%; width: 150%; height: 74%; margin-top: -37%; transform: rotate(var(--a, 120deg)) translateX(-100%); transform-origin: 0 50%; background: linear-gradient(90deg, rgba(255, 120, 40, 0), #ff8a3d 55%, #ffe066); clip-path: polygon(0 50%, 100% 0, 100% 100%); }
+.tw-meteor.back .tw-flame { display: none; }
+.tw-meteor svg { position: relative; animation: tw-tumble 0.9s linear infinite; }
+@keyframes tw-tumble { to { transform: rotate(360deg); } }
+
+/* frosne mål og skjold rundt målene */
+.tw-ice { position: absolute; inset: 1px; pointer-events: none; }
+.tw-ice svg { width: 100%; height: 100%; overflow: visible; }
+.tw-ice .ic { opacity: 0; }
+.target.cracked .tw-ice { animation: tw-shatter 0.34s ease-out forwards; }
+.target.cracked .tw-ice .ic { opacity: 1; }
+.target.cracked .target-ring { border-color: #ffb300; }
+.target.hit .tw-ice, .target.gone .tw-ice, .target.hit .tw-dome, .target.gone .tw-dome { display: none; }
+@keyframes tw-shatter { 25% { transform: scale(1.12) rotate(5deg); opacity: 1; } 100% { transform: scale(1.45) rotate(-7deg); opacity: 0; } }
+.tw-dome { position: absolute; inset: -6px; border: 4px solid #7a4be0; border-radius: 50%; background: radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.85) 0 9%, rgba(196, 150, 255, 0.5) 24%, rgba(122, 75, 224, 0.55) 100%); box-shadow: 0 0 0 2.5px #fff; opacity: 0; transform: scale(0.6); transition: opacity 0.1s, transform 0.12s; pointer-events: none; }
+.target.closed .tw-dome { opacity: 1; transform: none; }
+.target.bubbled:not(.closed) .target-ring { border-color: #ffb300; }
+.target.closed .target-ring { opacity: 0.35; }
+.target.nope .tw-dome { animation: tw-nope 0.2s; }
+@keyframes tw-nope { 30% { transform: translateX(-6px) scale(1.08); } 70% { transform: translateX(6px) scale(1.04); } }
+.battle.tw-double .target-ring { border-color: #ffb300; background: radial-gradient(circle, rgba(255, 210, 63, 0.6), rgba(255, 179, 0, 0.2) 60%, transparent 70%); }
+
+/* apa sitter på artilleriknappen */
+.ability-bar { position: relative; }
+.tw-monkey { position: absolute; z-index: 5; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; touch-action: none; }
+.tw-monkey::before { content: ''; position: absolute; inset: -8px -12px -14px; }
+.tw-monkey svg { display: block; width: 100%; height: auto; overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .tw-meteor svg, .tw-cow .hp-legs path { animation: none; } }

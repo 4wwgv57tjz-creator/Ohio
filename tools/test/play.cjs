@@ -265,6 +265,36 @@ const TESTS = {
     const swipe = async (x1, y1, x2, y2) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x1, y: y1 }] }); for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + ((x2 - x1) * i) / 10, y: y1 + ((y2 - y1) * i) / 10 }] }); await T.wait(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await T.wait(450); };
     const o = await off(); await swipe(195, 330, 130, 334); T.ok('sveip på hovedkvarteret flytter ikke byen', Math.abs((await off()) - o) < 2); await swipe(370, 262, 120, 264); T.ok('sveip på byen flytter den', (await off()) - o > 100, (await off()) - o);
   },
+  // vriene i kampene: forklares første gang, kan aldri snu en kamp man har fått lovet, og kan spilles med vanlige trykk
+  async vrier(T, ids, lang) {
+    const p = await T.open({ lang }); await T.start(); const S0 = { cows: ['toledo', 0], drops: ['midwest', 1], ice: ['alaska', 1], monkey: ['colombia', 3], wall: ['peru', 3], meteors: ['moon', 5], bubble: ['zorg', 6] };
+    // styrken der spillet akkurat lover 100 %
+    const sure = (id) => T.run((id) => { for (let w = 1; w < 6; w += 0.05) if (window.__ohio.army(id, w) >= 1) return w; return 6; }, id);
+    const hp = () => T.run(() => parseFloat(document.querySelector('.bbar.me .bbar-fill')?.style.width) || 0);
+    const back = async () => { await T.wait(600); await p.locator('[data-action="battle-done"]').click({ force: true }); await T.wait(250); await T.clear(); };
+    for (const id of ids.split(',')) {
+      const [reg, e] = S0[id]; await T.chapter(e, { conquered: {}, damage: {} });
+      T.ok(`${id}: området har vrien`, (await T.run((r) => window.__ohio.twist(r), reg)) === id);
+      // uten å gjøre noe
+      const w = await sure(reg); await T.run(([r, w]) => window.__ohio.fight(r, w), [reg, w]); await T.wait(300);
+      const card = await T.run(() => document.querySelector('.tw-intro')?.innerText || ''); T.ok(`${id}: forklares første gang`, card.length > 40 && (lang !== 'en' || !/[æøå]/i.test(card)), card.replace(/\s+/g, ' ').slice(0, 120));
+      await p.waitForSelector('.battle .result-card', { timeout: 25000 }); T.ok(`${id}: 100 % er 100 %, også når man ikke gjør noe`, !!(await T.state('conquered'))[reg], 'styrke ' + w.toFixed(2)); await back();
+      // med trykk
+      await T.chapter(e, { conquered: {}, damage: {} }); await T.run(([r, w]) => window.__ohio.fight(r, w), [reg, w]); const seen = {}; let cow = null;
+      for (let i = 0; i < 260 && !(await p.locator('.battle .result-card').count()); i++) {
+        const q = await T.run((id) => {
+          const l = [...document.querySelectorAll('.battle .tw-item:not(.gone):not(.got):not(.back), .battle .tw-monkey, .battle .target:not(.hit):not(.gone):not(.closed)')].filter((b) => { const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return r.width > 8 && x > 6 && x < innerWidth - 6 && document.elementFromPoint(x, y)?.closest('button') === b; });
+          const b = l.find((b) => b.matches('.tw-item, .tw-monkey')) || l[0]; if (!b) return null; const r = b.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, k: (b.className.match(/tw-(cow|drop|monkey|wall|meteor)/) || (b.matches('.iced:not(.cracked)') ? ['', 'ice'] : b.matches('.bubbled') ? ['', 'open'] : ['', 'target']))[1] };
+        }, id);
+        if (q) { const h = q.k === 'cow' && !cow ? await hp() : 0; await p.touchscreen.tap(q.x, q.y); seen[q.k] = (seen[q.k] || 0) + 1; if (h) cow = [h, await hp()]; }
+        await T.wait(80);
+      }
+      const key = { cows: 'cow', drops: 'drop', ice: 'ice', monkey: 'monkey', wall: 'wall', meteors: 'meteor', bubble: 'open' }[id];
+      T.ok(`${id}: vrien dukker opp og kan trykkes på`, seen[key] > 0, JSON.stringify(seen)); if (cow) T.ok('cows: å treffe kua koster litt liv', cow[1] < cow[0], cow.join(' → '));
+      const s = await T.state(); T.ok(`${id}: seier telles`, !!s.conquered[reg] && s.stats['tww_' + id] === 1 && s.stats['twn_' + id] === 2, JSON.stringify([!!s.conquered[reg], s.stats['tww_' + id], s.stats['twn_' + id]])); T.ok(`${id}: ingenting ligger igjen`, !(await p.locator('.tw-item, .tw-monkey').count())); await back();
+    }
+  },
   // En ekte lagring fra før de store endringene
   // påfunnene i byen: hvert av dem skal gå over av seg selv uten å koste noe, og kunne klares med vanlige trykk
   async pafunn(T, ids, e, lang) {
@@ -380,6 +410,7 @@ const RUNS = [
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
   ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
+  ['vrier', 'cows,drops', 'nb'], ['vrier', 'ice,monkey', 'en'], ['vrier', 'wall,meteors', 'nb'], ['vrier', 'bubble', 'en'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];
 const ALONE = [['ytelse']]; // måler fart, så den får maskinen for seg selv

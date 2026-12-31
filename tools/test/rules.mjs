@@ -13,6 +13,7 @@ import * as C from '../../src/js/cosmetics.js';
 import * as VOICE from '../../src/js/voice.js';
 import * as TOWN from '../../src/js/town.js';
 import * as MU from '../../src/js/music.js';
+import { TWISTS, TWIST_REGIONS, twistOf, twistIcon } from '../../src/js/twists.js';
 import { STR } from '../../src/js/i18n.js';
 import { REF } from '../../src/js/balance.js';
 
@@ -210,5 +211,16 @@ group('Lagring: gamle og ødelagte lagringer åpnes trygt', () => {
   ok('nytt univers: trofeer, avis og oppdrag følger med, resten starter på nytt', p.prestige === 1 && p.trophies.x === 1 && p.paper === 61 && p.flags.note === 1 && p.missions.done === 12 && p.era === 0 && !Object.keys(p.conquered).length);
 });
 
+group('vrier', () => {
+  const bosses = ERAS.map((_, e) => regionsOfEra(e).at(-1).id);
+  for (const x of TWISTS) {
+    for (const k of ['name', 'how', 'long']) { ok(`${x.id}: ${k} på begge språk`, x[k].nb && x[k].en && x[k].nb !== x[k].en); ok(`${x.id}: ${k} har ikke norske tegn på engelsk`, !/[æøå]/i.test(x[k].en), x[k].en); }
+    ok(`${x.id}: vises i kampen uten å bli for lang`, x.how.nb.length <= 46 && x.how.en.length <= 46, x.how.nb.length + '/' + x.how.en.length);
+    ok(`${x.id}: finnes på minst fire områder`, TWIST_REGIONS.filter((r) => twistOf(r) === x).length >= 4);
+    ok(`${x.id}: har et merke`, /<svg/.test(twistIcon(x.id)) && !/undefined|NaN/.test(twistIcon(x.id)));
+  }
+  for (const id of TWIST_REGIONS) ok(`${id}: finnes og er ikke en sjef eller en av de to første`, REGIONS.some((r) => r.id === id) && !bosses.includes(id) && !['lima', 'dayton'].includes(id));
+  ERAS.forEach((_, e) => { const l = regionsOfEra(e).slice(0, -1), n = l.filter((r) => twistOf(r)).length; ok(`kapittel ${e + 1}: vrier i minst to områder, men ikke i alle`, n >= 2 && (n < l.length || e > 3), `${n} av ${l.length}`); });
+});
 console.log(bad ? `\n${bad} av ${count} sjekker feilet` : `\nAlle ${count} sjekker ok`);
 process.exit(bad ? 1 : 0);

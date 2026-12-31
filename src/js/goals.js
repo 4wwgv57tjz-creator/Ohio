@@ -169,6 +169,8 @@ export const TROPHIES = [
   T('hap2', 1, 'boom', 40, stat('happ'), 'Nabovakt', 'Neighborhood watch', 'Ordne opp i 40 påfunn i byen', 'Sort out 40 happenings in town'),
   T('hap3', 3, 'boom', 200, stat('happ'), 'Ingenting overrasker deg', 'Nothing surprises you', 'Ordne opp i 200 påfunn i byen', 'Sort out 200 happenings in town'),
   T('cow', 1, 'star', 10, stat('hp_ufo'), 'Kuas beste venn', 'The cow\'s best friend', 'Stopp 10 UFO-er', 'Stop 10 UFOs'),
+  T('tw1', 1, 'swords', 8, stat('twists'), 'Vrien', 'Twist and shout', 'Vinn 8 kamper med en vri', 'Win 8 battles with a twist'),
+  T('tw2', 3, 'swords', 7, (s) => ['cows', 'drops', 'ice', 'monkey', 'wall', 'meteors', 'bubble'].filter((k) => s.stats['tww_' + k]).length, 'Sett alt', 'Seen it all', 'Vinn mot alle de sju vriene', 'Win against all seven twists'),
   T('rank1', 0, 'flag', RANKS[2].at, population, 'Bygda våkner', 'It takes a village', 'La byen din bli en landsby', 'Grow your town into a village'),
   T('rank2', 1, 'flag', RANKS[5].at, population, 'Nå er det kø', 'Now there is traffic', 'La byen din bli en ordentlig by', 'Grow your town into a real city'),
   T('rank3', 2, 'flag', RANKS[7].at, population, 'Boligkrise', 'Housing crisis', 'La byen din bli en metropol', 'Grow your town into a metropolis'),

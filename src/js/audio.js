@@ -250,6 +250,16 @@ export const sfx = {
       default: [[392, 0.17], [370, 0.17], [330, 0.42]].forEach(([f, d], i) => tone(f, d, { type: 'triangle', vol: 0.18, slide: i === 2 ? -90 : -14, delay: i * 0.19 }));
     }
   },
+  // ----- vriene i kampene (twists.js) -----
+  tw(kind) {
+    switch (kind) {
+      case 'crack': [0, 0.03, 0.07].forEach((d, i) => { burst(0.04, { vol: 0.7, freq: 5200 + i * 1400, q: 3, delay: d }); tone(2350 + i * 620, 0.1, { type: 'triangle', vol: 0.12, slide: -420, delay: d }); }); break;
+      case 'klang': tone(1240, 0.24, { type: 'square', vol: 0.08, slide: -40 }); tone(1863, 0.3, { type: 'triangle', vol: 0.15, slide: -60 }); tone(2790, 0.16, { type: 'sine', vol: 0.09 }); burst(0.03, { vol: 0.7, freq: 4200, q: 2 }); break;
+      case 'monkey': [0, 0.13, 0.27, 0.36].forEach((d, i) => tone(i < 2 ? 520 : 860, i < 2 ? 0.1 : 0.08, { type: 'triangle', vol: 0.24, slide: i < 2 ? 240 : -260, delay: d })); break;
+      case 'stone': burst(0.09, { vol: 0.95, freq: 780, q: 0.8 }); burst(0.05, { vol: 0.6, freq: 2100, q: 1.4, delay: 0.02 }); tone(190, 0.13, { type: 'square', vol: 0.12, slide: -90 }); break;
+      default: sweep(0.7, { vol: 0.24, from: 3200, to: 500, q: 1.4 }); tone(1500, 0.7, { type: 'sine', vol: 0.06, slide: -1100 });
+    }
+  },
   // ----- kamp -----
   hit() { noise(0.08, { vol: 0.3, freq: 1800 }); tone(180, 0.1, { type: 'sine', vol: 0.25, slide: -80 }); },
   shield() { tone(523, 0.3, { type: 'triangle', vol: 0.15, slide: 260 }); tone(784, 0.35, { type: 'triangle', vol: 0.12, slide: 390, delay: 0.04 }); sparkle(4, 0.12); },
