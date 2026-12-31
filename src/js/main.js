@@ -17,10 +17,11 @@ import { playMusic, setMusic, muteMusic, musicTempo, musicState, SONG_IDS } from
 import { BOSSES, bossOf, bossName } from './bosses.js';
 import { bossArt, throwArt } from './bossart.js';
 import { sceneFor, sceneHTML, weatherFor, propArt, townFar, townSky } from './scenery.js';
-import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf } from './town.js';
+import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf, paperBoxSVG } from './town.js';
 import { createField } from './battlefx.js';
 import * as G from './goals.js';
 import { trophyArt } from './trophyart.js';
+import * as NEWS from './news.js';
 
 const SAVE_KEY = 'totw-ohio-save-v1';
 const MODES = [1, 10, 100, 'max'];
@@ -466,7 +467,7 @@ function targetCardHTML() {
   const fill = Math.min(100, (P / (D * E.SAFE_RATIO)) * 100);
   const pick = S.tut >= 5 && E.eraProgress(S).total - E.eraProgress(S).done > 1;
   return `<div class="tc-top"><div class="tc-art">${enemyArtFor(r)}</div>
-      <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3>${esc(L(r.name))}</h3>
+      <div class="tc-info"><div class="eyebrow">${S.target === r.id ? t('chosen_enemy') : t('next_target')}</div><h3 style="--n:${Math.max(...L(r.name).split(' ').map((w) => w.length))}">${esc(L(r.name))}</h3>
         ${pick ? `<button type="button" class="link-btn pick-enemy" data-action="pick-target">${ico('swords')} ${t('switch_enemy')}</button>` : bossChip(r)}</div>
       <button class="btn btn-attack tc-go" data-action="attack" data-id="${r.id}" ${ch <= 0 ? 'disabled' : ''}>${ico('swords')}<span>${t('attack')}</span></button></div>
     <div class="tc-vs"><span class="vs-me">${ico('swords')}<b>${fmt(P)}</b></span><div class="meter"><div class="meter-fill ${chanceClass(ch)}" style="width:${fill}%"></div><span>${pct(ch)} ${t('win_chance')}</span></div><span class="vs-foe"><b>${fmt(D)}</b>${ico('skull')}</span></div>
@@ -541,6 +542,7 @@ function townHTML(era) {
       ${landSVG(S.era, town.half, S.name, { hi: t('town_hi'), bye: t('town_bye') })}
       ${town.plots.map((p) => spotHTML(p, fresh(p))).join('')}
       <button class="hq hq-fx-${hqFx()}" id="hq" type="button" aria-label="${t('tap_hint')}">${A.hq(era.hq)}${hqInsideHTML(era)}</button>
+      <span id="paper-slot">${paperBoxHTML()}</span>
       <div class="townsfolk" id="townsfolk">${townsfolkHTML()}</div>
       <div class="hq-spot" id="stage-extras">${stageExtrasHTML()}</div>
       <div id="town-bubs">${Object.keys(town.bubs).map(bubHTML).join('')}</div>
@@ -734,7 +736,7 @@ function townBought(id) {
   if (el) el.outerHTML = spotHTML(p, p.copies > was);
   if (p.copies > was) sfx.build();
   town.seen = Object.fromEntries(town.plots.map((q) => [q.id, q.copies]));
-  if (town.sel === id) { const el2 = $('#town-panel'); if (el2) { el2.innerHTML = townPanelHTML(id); updateBuyButtons(); } }
+  if (town.sel === id) { swapParts($('#town-panel'), townPanelHTML(id), ['.tp-body']); updateBuyButtons(); }
   refreshSign();
 }
 function refreshSign() { const el = $('#village-sign'); if (el) el.innerHTML = signHTML(); }
@@ -826,6 +828,7 @@ function checkGoals() {
 function trophyToast(list) {
   const x = list[list.length - 1], many = list.length > 1;
   sfx.trophy();
+  $$('.trophy-toast').forEach((x) => x.remove());
   toast('', 'trophy-toast', `<span class="tt-art">${trophyArt(x)}</span><span class="tt-txt"><small>${many ? t('trophy_many', { n: list.length }) : t('trophy_new')}</small><b>${esc(L(x.name))}</b><i>${t('trophy_gives', { p: pctTxt(list.length) })} · ${ico('gem')}${list.reduce((a, q) => a + G.TIER_GEMS[q.tier], 0)}</i></span>`, 3600);
   const m = $('.goals-modal');
   if (m && goalsTab === 'trophies') m.innerHTML = goalsHTML();
@@ -1101,6 +1104,49 @@ function onTap(e) {
   if (S.tut === 0) updateTutorial();
 }
 
+// ---------------- OHIO-POSTEN ----------------
+let paperDue = ''; // område avisa skal melde om når skjermen er ledig
+const paperFresh = () => NEWS.edition(S) >= (S.paper || 0);
+const paperBoxHTML = () => (S.tut < 5 ? '' : `<button type="button" class="paper-box ${paperFresh() ? 'fresh' : ''}" data-action="paper" aria-label="${paperFresh() ? t('paper_fresh') : t('paper_name')}">${paperBoxSVG(paperFresh())}</button>`);
+const paperClipHTML = (id) => (NEWS.HEADLINES[id] ? `<button type="button" class="news-clip" data-action="paper" data-id="${id}"><i>${t('paper_name')}</i><b>${esc(L(NEWS.HEADLINES[id]))}</b></button>` : '');
+const PAPER_LEADS = [
+  { nb: '{g} tok {r} i går. Skiltene skal byttes i løpet av uka.', en: '{g} took {r} yesterday. The signs will be changed during the week.' },
+  { nb: 'Slaget var over før pausen. {g} takker moren sin og maisen.', en: 'The battle was over before half-time. {g} thanks their mother and the corn.' },
+  { nb: '«Vi hadde egentlig tenkt oss et annet sted», sier {g}.', en: '“We were actually heading somewhere else,” says {g}.' },
+  { nb: 'Innbyggerne får beholde navnene sine, men stedet heter nå Ohio.', en: 'The locals may keep their names, but the place is now called Ohio.' },
+  { nb: '{g} holdt seierstale i 40 minutter. Ingen turte å gå.', en: '{g} gave a victory speech for 40 minutes. Nobody dared to leave.' },
+  { nb: 'Alt gikk etter planen, sier {g}. Planen er ikke funnet.', en: 'Everything went to plan, says {g}. The plan has not been found.' },
+];
+const PAPER_LEAD0 = { nb: '{g} har flyttet inn i låven i {v} og peker på et kart.', en: '{g} has moved into the barn in {v} and keeps pointing at a map.' };
+function openPaper(id) {
+  const past = id && S.conquered[id] ? Object.keys(S.conquered).indexOf(id) + 1 + (S.prestige || 0) * REGIONS.length : 0;
+  const p = past ? NEWS.frontPage(S, id, past) : NEWS.frontPage(S);
+  const g = L(C.GENERAL_BY_ID[S.general].name), r = p.region;
+  const lead = fill(L(r ? PAPER_LEADS[p.no % PAPER_LEADS.length] : PAPER_LEAD0), { g, r: r ? L(r.name) : '', v: S.name });
+  const vars = { n: fmt(population(S)), a: fmt(E.armySize(S)), m: money(S.money), k: fmt(NEWS.edition(S)) };
+  const best = UNITS.filter((u) => S.units[u.id] > 0).pop() || UNITS[0];
+  if (!past || past === NEWS.edition(S)) { S.paper = NEWS.edition(S) + 1; persist(); refreshPaper(); }
+  sfx.paper();
+  openModal(`<div class="np-top"><span>${t('paper_no', { n: p.no })}</span><span>${t('paper_since')}</span><span>${t('paper_price')}</span></div>
+    <h2 class="np-mast">${t('paper_name')}</h2>
+    <h3 class="np-head">${esc(L(p.head))}</h3>
+    <figure class="np-pic"><div><span class="np-l">${r ? enemyArtFor(r) : A.buildingArt('cow')}</span>${A.flagSvg('np-flag')}<span class="np-r">${r ? A.unitArt(best.id, 'me') : miniGeneral()}</span></div><figcaption>${esc(L(p.caption))}</figcaption></figure>
+    <p class="np-lead">${esc(lead)}</p>
+    <div class="np-notes">${p.notes.map(([a, b]) => `<div><b>${esc(L(a))}</b><p>${esc(fill(L(b), vars))}</p></div>`).join('')}</div>
+    <button type="button" class="btn btn-soft" data-action="close">${t('paper_close')}</button>`, 'newspaper');
+}
+function refreshPaper() { const el = $('#paper-slot'); if (el) el.innerHTML = paperBoxHTML(); }
+// Etter en erobring dukker overskriften opp øverst når skjermen er ledig. Trykk på den for å lese avisa.
+function paperNews() {
+  if (!paperDue || modalCount || (tab !== 'base' && tab !== 'map') || $('.toast') || document.hidden) return;
+  const id = paperDue;
+  paperDue = '';
+  if (!NEWS.HEADLINES[id] || !S.conquered[id]) return;
+  sfx.paper();
+  toast('', 'paper-toast', paperClipHTML(id), 4600);
+  refreshPaper();
+}
+
 // ---------------- LISTER (bygg / hær) ----------------
 function itemCardHTML(kind, it) {
   const n = E.owned(S, kind, it.id);
@@ -1189,44 +1235,114 @@ function updateBuyButtons() {
   });
   const tb = $('[data-action="buytap"]');
   if (tb && S.tapLevel < E.TAP_MAX) tb.classList.toggle('cant', S.money < E.tapCost(S.tapLevel));
+  markBest();
+}
+
+// Merker det kortet som gir mest igjen for pengene akkurat nå
+let bestId = '';
+function markBest() {
+  const kind = tab === 'build' ? 'b' : tab === 'army' && armyView === 'units' ? 'u' : '';
+  if (!kind) return;
+  const b = S.tut >= 5 ? E.bestBuy(S, kind, E.chosenTarget(S), bestId) : null;
+  bestId = b ? b.id : '';
+  const extra = !b ? '' : b.q > 1 ? t('best_double', { n: b.q }) : kind === 'b' ? t('best_payback', { t: duration(Math.max(1, b.secs)) }) : '';
+  const txt = t('best_buy') + (extra ? ' · ' + extra : '');
+  $$('.screen:not([hidden]) .item-card[data-card]').forEach((c) => {
+    const on = c.dataset.card === kind + ':' + bestId;
+    let tag = $('.best-tag', c);
+    c.classList.toggle('best', on);
+    if (!on) { tag?.remove(); return; }
+    if (!tag) { tag = document.createElement('div'); tag.className = 'best-tag'; c.appendChild(tag); }
+    if (tag.dataset.t !== txt) { tag.dataset.t = txt; tag.innerHTML = ico('star') + esc(txt); }
+  });
 }
 
 function refreshCard(kind, id) {
   const card = $(`[data-card="${kind}:${id}"]`);
   const it = kind === 'b' ? BUILDINGS.find((x) => x.id === id) : UNITS.find((x) => x.id === id);
-  if (card && it) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = itemCardHTML(kind, it);
-    card.replaceWith(tmp.firstElementChild);
-  }
+  if (card && it) swapParts(card, itemCardHTML(kind, it), ['.item-art', '.item-body']);
   const head = $('.screen:not([hidden]) .big-num');
   if (head) head.innerHTML = kind === 'b' ? `${ico('coin')}+${money(E.incomePerSec(S))}/s` : `${ico('swords')}${fmt(E.armyPower(S))}`;
   const eb = $('.screen:not([hidden]) .screen-head .eyebrow');
   if (eb && kind === 'u') eb.textContent = `${t('army_title')} · ${t('units_count', { n: fmt(E.armySize(S)) })}`;
-  if (kind === 'u') { const mp = $('.mini-parade'); if (mp) mp.innerHTML = paradeHTML(); }
+  if (kind === 'u' && !hold.n) { const mp = $('.mini-parade'); if (mp) mp.innerHTML = paradeHTML(); }
   updateBuyButtons();
 }
+// Bytter innholdet i deler av et element, men lar resten (kjøpsknappen fingeren ligger på) stå urørt
+function swapParts(el, html, parts) {
+  if (!el) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = html;
+  for (const p of parts) { const a = $(p, el), b = $(p, tmp); if (a && b) a.innerHTML = b.innerHTML; }
+}
 
-function doBuy(kind, id, btn) {
+function doBuy(kind, id, btn, rep = 0) {
   unlockAudio();
   const before = E.owned(S, kind, id);
   const got = E.buy(S, kind, id, buyMode());
-  if (!got) { sfx.nope(); if (btn && btn.animate) btn.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 220 }); return; }
-  kind === 'b' ? sfx.buy() : sfx.recruit();
-  if (S.settings.vibrate) buzz(12);
+  if (!got && rep) return 0;
+  if (!got) { sfx.nope(); if (btn && btn.animate) btn.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], { duration: 220 }); return 0; }
+  if (rep > 1) sfx.buyTick(rep); else kind === 'b' ? sfx.buy() : sfx.recruit();
+  if (S.settings.vibrate) buzz(rep > 1 ? 5 : 12);
   const after = E.owned(S, kind, id);
   if (E.milestoneMult(after) > E.milestoneMult(before)) {
     const it = (kind === 'b' ? BUILDINGS : UNITS).find((x) => x.id === id);
     setTimeout(() => sfx.milestone(), 150);
     toast(t('milestone_toast', { name: L(it.name) }), 'gold');
   }
-  if (btn) { const r = btn.getBoundingClientRect(); floatText(r.left + r.width / 2, r.top, kind === 'b' ? '+' + fmt(got) : '+' + fmt(got), 'ft-buy'); }
+  if (btn && !rep) { const r = btn.getBoundingClientRect(); floatText(r.left + r.width / 2, r.top, '+' + fmt(got), 'ft-buy'); }
   refreshCard(kind, id);
   if (kind === 'b') { if (tab === 'base') townBought(id); checkTownRank(); }
   updateHUD();
-  updateBadges();
-  updateTutorial();
-  persist();
+  if (!rep) { updateBadges(); updateTutorial(); persist(); } // når man holder inne, gjøres dette til slutt
+  return got;
+}
+// Hold inne en kjøpsknapp for å kjøpe i fart
+const hold = { on: false, kind: '', id: '', btn: null, n: 0, total: 0, timer: 0, x: 0, y: 0, end: 0 };
+let quickBuys = 0, lastBuyAt = 0;
+function holdStart(e) {
+  const btn = e.target.closest && e.target.closest('.buy-btn[data-action="buy"]');
+  holdStop();
+  if (!btn || e.button > 0) return;
+  Object.assign(hold, { on: true, kind: btn.dataset.kind, id: btn.dataset.id, btn, n: 0, total: 0, x: e.clientX, y: e.clientY });
+  hold.timer = setTimeout(holdTick, 360);
+  e.target.addEventListener('touchend', holdStop, { once: true }); // kommer alltid fram, også om knappen skulle forsvinne
+}
+function holdTick() {
+  if (!hold.on || !hold.btn.isConnected) { holdStop(); return; }
+  const got = doBuy(hold.kind, hold.id, hold.btn, ++hold.n);
+  if (!got) { hold.n--; if (hold.n) sfx.nope(); holdStop(); return; }
+  hold.total += got;
+  hold.btn.classList.add('holding');
+  const fx = $('#fx'), r = hold.btn.getBoundingClientRect();
+  let b = $('#hold-n');
+  if (!b && fx) { b = document.createElement('div'); b.id = 'hold-n'; fx.appendChild(b); }
+  if (b) { b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top - 4 + 'px'; b.textContent = '+' + fmt(hold.total); }
+  hold.timer = setTimeout(holdTick, Math.max(55, 200 - hold.n * 10));
+}
+function holdStop() {
+  if (!hold.on) return;
+  clearTimeout(hold.timer);
+  hold.on = false;
+  hold.btn.classList.remove('holding');
+  if (!hold.n) return;
+  hold.n = 0;
+  hold.end = performance.now();
+  S.flags.holdTip = 1; // kan det allerede
+  const b = $('#hold-n');
+  if (b) { b.id = ''; b.className = 'hold-n out'; setTimeout(() => b.remove(), 500); }
+  refreshCard(hold.kind, hold.id);
+  updateBadges(); updateTutorial(); persist();
+}
+const holdMove = (e) => { if (hold.on && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 26) holdStop(); };
+// Den som trykker mange ganger på rad, får vite at det går an å holde inne
+function holdTip() {
+  const now = performance.now();
+  quickBuys = now - lastBuyAt < 900 ? quickBuys + 1 : 0;
+  lastBuyAt = now;
+  if (quickBuys < 5 || S.flags.holdTip || S.tut < 5) return;
+  S.flags.holdTip = 1;
+  toast(t('hold_tip'), 'boost', '', 4000);
 }
 
 function doBuyTap() {
@@ -1426,6 +1542,7 @@ function sheetHTML() {
   const inc = money(r.income * pm());
   if (kind === 'past' || S.conquered[id]) {
     return `<div class="sheet-top"><div class="sheet-art">${enemyArtFor(r)}</div><div class="sheet-info"><div class="eyebrow">${ico('check')} ${t('conquered')}${S.stars[r.id] ? ' ' + starRow(S.stars[r.id], 'sheet-stars') : ''}</div><h3>${esc(L(r.name))}</h3>${bossChip(r)}<p class="flavor">${esc(L(r.flavor))}</p></div></div>
+    ${S.conquered[id] ? paperClipHTML(id) : ''}
     <div class="reward-row">${ico('coin')} +${inc}/s</div>`;
   }
   if (kind === 'future') {
@@ -2474,7 +2591,7 @@ function showBattleResult(ov, r, res) {
   card.style.pointerEvents = 'none';
   setTimeout(() => { card.style.pointerEvents = ''; }, 550);
   $('.battle-inner', ov).appendChild(card);
-  if (res.win) confetti(ov, res.stars === 3 ? 90 : 40);
+  if (res.win) { confetti(ov, res.stars === 3 ? 90 : 40); paperDue = r.id; }
   ov.dataset.era = res.eraDone ? '1' : '';
   setTimeout(() => $('button.btn-gold', card)?.focus({ preventScroll: true }), 50);
 }
@@ -2504,7 +2621,7 @@ function openModal(html, cls = '', onClose) {
   m._onClose = onClose;
   $('#overlay-root').appendChild(m);
   updateTutorial();
-  setTimeout(() => { const f = $('input, button.btn', m); f?.focus({ preventScroll: true }); }, 60);
+  if (!cls.includes('intro-modal')) setTimeout(() => ($('.btn', m) || $('button', m))?.focus({ preventScroll: true }), 60);
   return m;
 }
 function closeModal(el) {
@@ -2525,23 +2642,34 @@ function confetti(root, n = 60) {
   setTimeout(() => box.remove(), 4000);
 }
 
+// Startskjermen: en levende scene med hæren du kommer til å bygge, og alt du må velge uten å rulle
+const INTRO_MARCH = ['militia', 'hunter', 'truck', 'soldier', 'tank', 'mech', 'spacemarine', 'megamech'].filter(A.hasUnitArt);
 function showIntro() {
-  const name = t('intro_placeholder');
+  const march = INTRO_MARCH.map((id, i) => `<span style="--i:${i}">${A.unitArt(id, 'me')}</span>`).reverse().join('') + `<span class="ih-goose">${A.citizenArt('goose')}</span>`;
   const m = openModal(`<div class="intro">
-    <div class="intro-logo">${A.logo()}</div>
-    <h1 class="game-title"><span>Take over the world</span><b>OHIO</b></h1>
-    <p class="intro-tag">${t('intro_tag')}</p>
-    <div class="lang-row" role="group" aria-label="${t('language')}">
-      <button type="button" class="chip ${getLang() === 'nb' ? 'on' : ''}" data-action="intro-lang" data-lang="nb">Norsk</button>
-      <button type="button" class="chip ${getLang() === 'en' ? 'on' : ''}" data-action="intro-lang" data-lang="en">English</button>
+    <div class="intro-hero">
+      <div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div>
+      <div class="town-far" style="--far:url(&quot;data:image/svg+xml,${encodeURIComponent(townFar(0))}&quot;)" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="ih-land" aria-hidden="true"><span class="ih-b b1">${A.buildingArt('cow')}</span><span class="ih-b b2">${A.buildingArt('corn')}</span><span class="ih-b b3">${A.buildingArt('corn')}</span></div>
+      <div class="ih-road" aria-hidden="true"><div class="ih-march">${march}${march}</div></div>
+      <div class="ih-lang lang-row" role="group" aria-label="${t('language')}">
+        <button type="button" class="chip ${getLang() === 'nb' ? 'on' : ''}" data-action="intro-lang" data-lang="nb">Norsk</button>
+        <button type="button" class="chip ${getLang() === 'en' ? 'on' : ''}" data-action="intro-lang" data-lang="en">English</button>
+      </div>
+      <div class="intro-logo">${A.logo()}</div>
+      <h1 class="game-title"><span>Take over the world</span><b>OHIO</b></h1>
+      <p class="intro-tag">${t('intro_tag')}</p>
     </div>
-    <div class="field-label">${t('pick_general')}</div>
-    <div class="gen-pick" role="radiogroup" aria-label="${t('pick_general')}">${C.GENERALS.map((g) => `<button type="button" class="gen-card ${g.id === introGeneral ? 'on' : ''}" role="radio" aria-checked="${g.id === introGeneral}" data-action="intro-general" data-id="${g.id}">
-      <span class="gen-art">${A.mascot('happy', { gen: g.id })}</span><b>${esc(L(g.name))}</b><span class="gen-style">${esc(L(g.style))}</span></button>`).join('')}</div>
-    <label class="field-label" for="village-name">${t('intro_q')}</label>
-    <input id="village-name" class="text-input" maxlength="22" autocomplete="off" placeholder="${esc(name)}">
-    <button type="button" class="btn btn-gold big" data-action="intro-start">${t('intro_start')}</button>
+    <div class="intro-form">
+      <div class="gen-pick" role="radiogroup" aria-label="${t('pick_general')}">${C.GENERALS.map((g) => `<button type="button" class="gen-card ${g.id === introGeneral ? 'on' : ''}" role="radio" aria-checked="${g.id === introGeneral}" data-action="intro-general" data-id="${g.id}">
+        <span class="gen-art">${A.mascot('happy', { gen: g.id })}</span><b>${esc(L(g.name))}</b></button>`).join('')}</div>
+      <p class="gen-line" id="gen-line">${esc(L(C.GENERAL_BY_ID[introGeneral].style))}</p>
+      <label class="field-label" for="village-name">${t('intro_q')}</label>
+      <input id="village-name" class="text-input" maxlength="22" autocomplete="off" placeholder="${esc(t('intro_placeholder'))}">
+      <button type="button" class="btn btn-gold big" data-action="intro-start">${t('intro_start')}</button>
+    </div>
   </div>`, 'intro-modal');
+  m.classList.add('intro-back');
   $('#village-name', m).addEventListener('keydown', (e) => { if (e.key === 'Enter') startGame(); });
 }
 function startGame() {
@@ -3517,7 +3645,7 @@ const DEV_SOUNDS = [
   ['Musikk (trykk igjen for å stoppe)', SONG_IDS.map((id) => 'song:' + id)],
   ['Sjefene', [...Object.values(BOSSES).map((b) => 'roar:' + b.id), 'toss', 'whistle', 'launch']],
   ['Kasser', ['crateShake', 'crateOpen', 'reveal:0', 'reveal:1', 'reveal:2', 'reveal:3', 'reveal:4', 'equip', 'swish', 'crate']],
-  ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire', 'bubble:1', 'build', 'rankUp', 'goalReady', 'goalClaim', 'trophy']],
+  ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire', 'bubble:1', 'build', 'rankUp', 'paper', 'buyTick:1', 'buyTick:20', 'goalReady', 'goalClaim', 'trophy']],
   ['Grensesnitt', ['click', 'tab', 'pop', 'whoosh', 'buy', 'recruit', 'coin', 'nope', 'milestone', 'warn']],
 ];
 const soundLabel = (k) => { const [a, b] = k.split(':'); return a === 'gun' ? (b === 'foe' ? 'Fiende' : L(UNIT_BY_ID[b].name)) : b ? `${a} ${b}` : a; };
@@ -4025,6 +4153,7 @@ function frame(now) {
       if (devOn) updateDevLive();
       checkGoals();
       music();
+      paperNews();
       updateBadges();
       if (S.tut === 2) updateTutorial();
       const gone = PU.expirePowerups(S);
@@ -4044,7 +4173,7 @@ function onAction(e) {
   if (a !== 'buy' && a !== 'buytap') unlockAudio();
   switch (a) {
     case 'tab': { const from = tab; sfx.tab(); setTab(btn.dataset.tab); if (from !== tab) maybeTimedInterstitial('tab_change'); break; }
-    case 'buy': doBuy(btn.dataset.kind, btn.dataset.id, btn); break;
+    case 'buy': if (performance.now() - hold.end < 350) break; doBuy(btn.dataset.kind, btn.dataset.id, btn); holdTip(); break; // et hold skal ikke avsluttes med et ekstra kjøp
     case 'buytap': doBuyTap(); break;
     case 'mode': {
       const v = btn.dataset.mode;
@@ -4056,6 +4185,7 @@ function onAction(e) {
       break;
     }
     case 'attack': openDeploy(btn.dataset.id); break;
+    case 'paper': if (modalCount) break; btn.closest('.toast')?.remove(); openPaper(btn.dataset.id || ''); break;
     case 'select': selectRegion(btn.dataset.id); break;
     case 'spot': tapSpot(btn); break;
     case 'bub': collectBub(btn); break;
@@ -4156,7 +4286,9 @@ function onAction(e) {
     case 'intro-general': {
       introGeneral = btn.dataset.id;
       $$('.gen-pick .gen-card').forEach((b) => { const on = b.dataset.id === introGeneral; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
-      sfx.click();
+      if ($('#gen-line')) $('#gen-line').textContent = L(C.GENERAL_BY_ID[introGeneral].style);
+      unlockAudio();
+      sfx.talk(introGeneral);
       break;
     }
     case 'pick-general': {
@@ -4318,6 +4450,11 @@ function boot(hotData) {
   setLang(S ? S.settings.lang : 'nb');
   buildShell();
   document.addEventListener('click', onAction);
+  document.addEventListener('pointerdown', holdStart);
+  for (const ev of ['pointerup', 'pointercancel', 'dragstart']) document.addEventListener(ev, holdStop);
+  document.addEventListener('pointermove', holdMove, { passive: true });
+  window.addEventListener('blur', holdStop);
+  document.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.buy-btn')) e.preventDefault(); });
   document.addEventListener('touchend', unlockAudio, { passive: true });
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', persist);

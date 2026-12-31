@@ -43,6 +43,7 @@ export function newState(name = '') {
     medals: 0,
     medalsEarned: 0,
     missions: { list: [], done: 0, given: 0, swapAt: 0, last: [] }, // oppdragene på basen (se goals.js)
+    paper: 0, // siste utgave av Ohio-Posten som er lest
     trophies: {}, // { id: når du fikk det } (beholdes ved prestisje)
     rank: 0, // største tittel byen har fått i denne runden (Grend, Landsby, By …)
     genSwitchAt: 0,
@@ -119,7 +120,7 @@ export function restore(data) {
   s.daily = { last: typeof dl.last === 'string' ? dl.last.slice(0, 10) : '', streak: Math.max(0, Math.floor(num(dl.streak))), total: Math.max(0, Math.floor(num(dl.total))) };
   if (!TACTICS[s.settings.tactic]) s.settings.tactic = 'normal';
   if (!GENERAL_BY_ID[s.general]) s.general = DEFAULT_GENERAL;
-  for (const k of ['money', 'totalEarned', 'era', 'tapLevel', 'prestige', 'tut', 'boostUntil', 'lastSeen', 'gems', 'adBoostUntil']) if (!Number.isFinite(s[k])) s[k] = base[k];
+  for (const k of ['money', 'totalEarned', 'era', 'tapLevel', 'prestige', 'tut', 'boostUntil', 'lastSeen', 'gems', 'adBoostUntil', 'paper']) if (!Number.isFinite(s[k])) s[k] = base[k];
   s.era = Math.max(0, Math.min(ERAS.length - 1, Math.floor(s.era)));
   const ms = data.missions && typeof data.missions === 'object' ? data.missions : {};
   s.missions = {
@@ -251,6 +252,26 @@ export function buy(s, kind, id, mode = 1) {
   bag[id] = (bag[id] || 0) + p.qty;
   bump(s, kind === 'b' ? 'built' : 'trained', p.qty);
   return p.qty;
+}
+
+// Det som gir mest igjen for pengene nå: ett kjøp, eller så mange som skal til for neste milepæl (da dobles alt av den typen).
+// Tar med ventetida når man ikke har råd ennå. r = fienden hæren skal møte (terrenget teller), prev = forrige svar (så merket ikke hopper).
+export function bestBuy(s, kind, r = null, prev = '') {
+  const inc = Math.max(1e-6, incomePerSec(s)), boost = kind === 'b' ? inc / Math.max(1e-6, baseIncome(s)) : 1;
+  let best = null, soon = null; // soon: det beste man har råd til i løpet av et minutt
+  for (const it of kind === 'b' ? BUILDINGS : UNITS) {
+    if (!isAvailable(s, it)) continue;
+    const n = owned(s, kind, it.id), nx = nextMilestone(n), k = kind === 'b' ? boost : classMult(s, it.cls) + (r ? terrainBonus(r, it.cls) : 0);
+    const val = (x) => (kind === 'b' ? buildingIncome(s, it, x) : unitPower(s, it, x)) * k;
+    for (const q of nx && nx - n > 1 ? [1, nx - n] : [1]) {
+      const cost = costFor(kind, it.id, n, q), gain = val(n + q) - val(n), wait = Math.max(0, cost - s.money);
+      const v = (kind === 'b' ? wait / inc + cost / gain : (cost + wait) / gain) * (prev === it.id ? 0.95 : 1);
+      const x = { id: it.id, v, q, secs: kind === 'b' ? cost / gain : 0 };
+      if (!best || v < best.v) best = x;
+      if (wait <= inc * 60 && (!soon || v < soon.v)) soon = x;
+    }
+  }
+  return soon || best;
 }
 
 // ---------- trykk ----------
@@ -640,6 +661,7 @@ export function prestigeReset(s) {
   n.daily = { ...s.daily }; // den daglige bonusrekka fortsetter
   n.bosses = { ...(s.bosses || {}) };
   n.trophies = { ...(s.trophies || {}) };
+  n.paper = s.paper || 0;
   n.missions = { ...n.missions, done: s.missions.done, given: 99, last: s.missions.last }; // nye oppdrag, men tellingen fortsetter
   n.ev = { ...newEvState(), recent: (s.ev && s.ev.recent) || [], n: (s.ev && s.ev.n) || 0 }; // samme hendelse kommer ikke rett igjen
   n.settings.tactic = s.settings.tactic || 'normal';

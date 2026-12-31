@@ -1,0 +1,51 @@
+/* Ohio-Posten (avisa), og merkene på kjøpskortene: beste kjøp og telleren når man holder inne */
+.newspaper { gap: 7px; padding: 14px 18px 16px; background: #fbf6e6; background-image: linear-gradient(rgba(120, 100, 60, 0.05) 1px, transparent 1px); background-size: 100% 4px; border-radius: 6px; animation: np-spin 0.6s cubic-bezier(0.2, 1, 0.4, 1); }
+@keyframes np-spin { from { transform: rotate(-560deg) scale(0.05); opacity: 0; } 40% { opacity: 1; } to { transform: none; } }
+.np-top { display: flex; justify-content: space-between; gap: 8px; padding-bottom: 5px; border-bottom: 2px solid var(--ink); font-size: 11px; font-weight: 700; }
+.np-mast { margin: 2px 0 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(30px, 11vw, 44px); line-height: 1; letter-spacing: 1px; text-align: center; }
+.np-head { margin: 0; padding: 8px 0 6px; border-top: 5px double var(--ink); font-size: 23px; font-weight: 700; line-height: 1.14; text-wrap: balance; }
+.np-pic { margin: 0; }
+.np-pic > div { position: relative; display: flex; align-items: flex-end; justify-content: space-around; height: clamp(110px, 22dvh, 170px); padding: 10px 14px 6px; overflow: hidden; background: linear-gradient(#d9dbe2 0 62%, #8f8d86 62%); border: 2px solid var(--ink); filter: grayscale(1) contrast(1.12); }
+.np-pic > div::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, rgba(30, 25, 50, 0.32) 0.8px, transparent 1.1px) 0 0 / 3.6px 3.6px; pointer-events: none; }
+.np-l, .np-r { width: clamp(88px, 17dvh, 128px); height: clamp(88px, 17dvh, 128px); }
+.np-l svg, .np-r svg { width: 100%; height: 100%; }
+.np-flag { width: 62px; height: 40px; align-self: flex-start; margin-top: 4px; }
+.np-pic figcaption { margin-top: 2px; font-size: 11px; font-weight: 600; font-style: italic; color: var(--ink-soft); }
+.np-lead { margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.np-notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 3px; border-top: 2px solid var(--ink); }
+.np-notes > div { padding: 6px 7px 2px; }
+.np-notes > div:first-child { padding-left: 0; }
+.np-notes > div:last-child { padding-right: 0; }
+.np-notes > div + div { border-left: 1.5px solid rgba(43, 35, 80, 0.4); }
+.np-notes b { display: block; font-size: 12.5px; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
+.np-notes p { margin: 2px 0 0; font-size: 12px; font-weight: 500; line-height: 1.28; hyphens: auto; }
+.newspaper .btn { margin-top: 6px; }
+@media (max-height: 600px) {
+  .newspaper { gap: 5px; padding: 11px 16px 12px; }
+  .np-mast { font-size: 34px; }
+  .np-head { padding: 6px 0 3px; font-size: 20px; }
+  .np-pic > div { height: 96px; }
+  .np-l, .np-r { width: 78px; height: 78px; }
+  .np-lead { font-size: 13.5px; line-height: 1.3; }
+  .np-notes p { font-size: 11.5px; }
+}
+
+.news-clip { display: block; width: 100%; margin: 8px 0 2px; padding: 6px 12px 8px; background: #fbf6e6; border: 2px solid var(--ink); border-radius: 3px; text-align: left; cursor: pointer; box-shadow: 2px 3px 0 rgba(43, 35, 80, 0.25); }
+.news-clip i { display: block; padding-bottom: 2px; border-bottom: 1.5px solid var(--ink); font-family: var(--font-display); font-style: normal; font-size: 12px; letter-spacing: 0.5px; }
+.news-clip b { display: block; margin-top: 4px; font-size: 15px; font-weight: 700; line-height: 1.18; text-wrap: balance; }
+.toast.paper-toast { width: min(100%, 330px); padding: 0; background: none; border: 0; box-shadow: none; pointer-events: auto; animation: np-in 0.5s cubic-bezier(0.2, 1.3, 0.4, 1); }
+.paper-toast .news-clip { margin: 0; border-width: 3px; box-shadow: 0 5px 0 var(--ink); transform: rotate(-1.2deg); }
+@keyframes np-in { from { transform: rotate(-200deg) scale(0.1); opacity: 0; } to { transform: none; } }
+
+/* beste kjøp */
+.item-card { position: relative; }
+.item-card.best { border-color: #b57500; }
+.best-tag { position: absolute; right: 12px; top: -12px; z-index: 1; display: flex; align-items: center; gap: 4px; padding: 2px 9px 2px 6px; background: linear-gradient(#ffe680, #ffc928); border: 2.5px solid var(--ink); border-radius: 999px; font-size: 11.5px; font-weight: 700; line-height: 1.2; white-space: nowrap; pointer-events: none; }
+.best-tag .ico { width: 14px; height: 14px; }
+
+/* hold inne for å kjøpe */
+.buy-btn.holding { transform: translateY(3px) scale(0.97); box-shadow: 0 1px 0 var(--ink); }
+#hold-n, .hold-n { position: absolute; transform: translate(-50%, -100%); padding: 1px 11px 0; background: var(--gold); border: 3px solid var(--ink); border-radius: 999px; font-family: var(--font-display); font-size: 21px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
+.hold-n.out { opacity: 0; transform: translate(-50%, -190%); transition: opacity 0.4s, transform 0.4s; }
+
+@media (prefers-reduced-motion: reduce) { .newspaper, .toast.paper-toast, .paper-box .pb-new { animation: none; } }

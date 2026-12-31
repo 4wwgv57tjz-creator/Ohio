@@ -87,6 +87,8 @@ const LAND = [
   { g: ['#cfc9de', '#9d96b6'], road: ['#8f88ac', '#726b91'], dash: '#7ffcff', leaf: '#aaa3c4', back: ['rock', 'dish', 'rock', 'solar'], front: ['crater', 'rock', 'crater', 'rock'] },
   { g: ['#bd74d6', '#8145a2'], road: ['#5f327d', '#46225f'], dash: '#ff8fe0', leaf: '#6bd48a', back: ['eye', 'crystal', 'eye', 'eye'], front: ['crystal', 'crater', 'crystal', 'eye'] },
 ];
+// Avisstativet ved hovedkvarteret. En ny utgave stikker opp til den er lest.
+export const paperBoxSVG = (fresh) => `<svg viewBox="0 0 48 64" aria-hidden="true">${fresh ? '<g class="pb-new"><path d="M13 22V5h22v17z" fill="#fffdf2" stroke="#2b2350" stroke-width="2.4" stroke-linejoin="round"/><path d="M17 9h14M17 13h8M17 17h14" stroke="#2b2350" stroke-width="2" stroke-linecap="round"/></g>' : ''}<path d="M13 60V48M35 60V48" stroke="#2b2350" stroke-width="4" stroke-linecap="round"/><path d="M7 26q17-14 34 0z" fill="#ff8a8a" stroke="#2b2350" stroke-width="2.6" stroke-linejoin="round"/><path d="M7 25h34v25H7z" fill="#e5484d" stroke="#2b2350" stroke-width="2.6" stroke-linejoin="round"/><rect x="12" y="29" width="24" height="16" rx="2" fill="#fffdf2" stroke="#2b2350" stroke-width="2"/><path d="M15 33h18M15 37h8M15 41h8" stroke="#2b2350" stroke-width="1.8" stroke-linecap="round"/><path d="M26 36h7v6h-7z" fill="#b9b3cc"/></svg>`;
 export const LAND_H = 190; // høyden på landskapet i piksler
 export const HORIZON = 118; // så høyt over bunnen ligger horisonten
 

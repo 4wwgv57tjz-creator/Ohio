@@ -1,0 +1,58 @@
+/* Startskjermen: scenen fyller det som er igjen over skjemaet, så navnefeltet og startknappen alltid synes. */
+.intro-modal { height: 100%; max-width: 460px; max-height: 800px; padding: 0; gap: 0; overflow-x: hidden; }
+@media (max-width: 480px) { .intro-back { padding: 0; } .intro-back .intro-modal { max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; } }
+.intro { flex: 1 0 auto; display: flex; flex-direction: column; min-height: 100%; }
+.intro-hero {
+  --z: 0.72;
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 172px;
+  padding: 12px 12px 92px;
+  overflow: hidden;
+  background: linear-gradient(#7fd0ff, #d9f4ff 70%);
+  border-bottom: 3px solid var(--ink);
+}
+.intro-hero > * { z-index: 1; }
+.intro-hero .sun { left: 9%; top: 16px; width: 38px; height: 38px; z-index: 0; }
+.intro-hero .cloud, .intro-hero .town-far, .intro-hero .ih-land { z-index: 0; }
+.intro-hero .town-far { bottom: 74px; }
+.ih-land { position: absolute; left: 0; right: 0; bottom: 34px; height: 46px; background: linear-gradient(#86cf62, #6dbd4c); border-top: 3px solid var(--ink); }
+.ih-b { position: absolute; bottom: 8px; width: 74px; height: 74px; }
+.ih-b.b1 { left: 5%; }
+.ih-b.b2 { right: 4%; }
+.ih-b.b3 { right: 21%; bottom: 16px; width: 58px; height: 58px; }
+.ih-b svg { width: 100%; height: 100%; }
+.ih-road { position: absolute; left: 0; right: 0; bottom: 0; height: 34px; background: repeating-linear-gradient(90deg, #ffe680 0 18px, transparent 18px 38px) 0 60% / 38px 3px repeat-x, #7d7a92; border-top: 3px solid var(--ink); }
+.ih-march { position: absolute; left: 0; bottom: 6px; display: flex; width: max-content; animation: ih-march 26s linear infinite; }
+.ih-march span { flex: none; width: 48px; height: 48px; margin-right: 26px; animation: ih-step 0.42s ease-in-out infinite alternate; animation-delay: calc(var(--i, 0) * -0.13s); }
+.ih-march .ih-goose { width: 34px; height: 34px; align-self: flex-end; }
+.ih-march svg { width: 100%; height: 100%; }
+@keyframes ih-march { from { transform: translateX(-50%); } to { transform: translateX(0); } }
+@keyframes ih-step { to { transform: translateY(-3px); } }
+.ih-lang { position: absolute; top: 10px; right: 10px; z-index: 2; gap: 0; }
+.ih-lang .chip { min-height: 34px; padding: 3px 11px; border-width: 2.5px; font-size: 13px; }
+.ih-lang .chip:first-child { border-radius: 999px 0 0 999px; border-right-width: 0; }
+.ih-lang .chip:last-child { border-radius: 0 999px 999px 0; }
+.intro-logo { width: clamp(64px, calc(100dvh - 584px), 132px); height: clamp(64px, calc(100dvh - 584px), 132px); animation: float 3s ease-in-out infinite; }
+.intro .game-title span { font-size: 24px; }
+.intro .game-title b { font-size: clamp(56px, 11dvh, 76px); line-height: 0.86; }
+.intro-tag { margin: 8px 0 0; padding: 3px 10px; background: rgba(255, 255, 255, 0.82); border-radius: 10px; font-size: 13px; font-weight: 700; line-height: 1.25; text-align: center; text-wrap: balance; }
+
+.intro-form { flex: none; display: flex; flex-direction: column; gap: 7px; padding: 12px 16px 16px; background: var(--paper); }
+.intro .gen-pick { margin: 0; }
+.intro .gen-card { padding: 3px 3px 5px; }
+.intro .gen-card .gen-art { aspect-ratio: auto; height: clamp(66px, 13dvh, 104px); }
+.intro .gen-card b { font-size: 12.5px; }
+.gen-line { margin: 1px 0 0; min-height: 2.5em; display: grid; place-items: center; font-size: 13px; font-weight: 700; line-height: 1.25; color: var(--green-deep); text-align: center; text-wrap: balance; }
+.intro .field-label { margin: 0; }
+.intro .btn.big { margin-top: 4px; }
+
+/* lave skjermer: logoen viker for tittelen. Når tastaturet er oppe, viker hele scenen for skjemaet. */
+@media (max-height: 640px) { .intro-logo, .intro-hero .cloud.c1 { display: none; } .intro-hero { padding-top: 50px; } .intro-hero .sun { top: 12px; } }
+@media (max-height: 570px) { .intro-tag { display: none; } .gen-line { min-height: 1.25em; } }
+@media (max-height: 430px) { .intro-hero { display: none; } }
+@media (prefers-reduced-motion: reduce) { .ih-march, .ih-march span { animation: none !important; } }

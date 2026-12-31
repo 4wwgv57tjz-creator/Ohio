@@ -210,6 +210,9 @@ export const sfx = {
     }
   },
   build() { [0, 0.13, 0.26].forEach((d, i) => { burst(0.045, { vol: 0.75, freq: 2400 + i * 300, q: 2.5, delay: d }); tone(620 + i * 90, 0.06, { type: 'square', vol: 0.09, slide: -160, delay: d }); }); sweep(0.25, { vol: 0.2, from: 500, to: 2600, delay: 0.36 }); tone(784, 0.1, { type: 'triangle', vol: 0.16, delay: 0.42 }); tone(1175, 0.22, { type: 'triangle', vol: 0.16, delay: 0.5 }); },
+  // hold inne for å kjøpe: korte klikk som stiger i tone
+  buyTick(n = 1) { const f = 620 * Math.pow(2, Math.min(n, 30) / 24); tone(f, 0.045, { type: 'square', vol: 0.1 }); tone(f * 1.5, 0.06, { type: 'triangle', vol: 0.11, delay: 0.02 }); },
+  paper() { [0, 0.07, 0.16].forEach((d, i) => burst(0.06 + i * 0.02, { vol: 0.5, freq: 3000 + i * 900, q: 0.9, delay: d })); tone(880, 0.09, { type: 'triangle', vol: 0.1, delay: 0.24 }); },
   bubble(chain = 0, gold = false) {
     const k = Math.pow(1.122, Math.min(chain, 10));
     tone(988 * k, 0.05, { type: 'square', vol: 0.11 }); tone(1480 * k, 0.16, { type: 'triangle', vol: 0.17, delay: 0.045 });
