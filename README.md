@@ -6,7 +6,7 @@ solsystemet og krigen flytter ut blant planetene.
 
 Spillet er en installerbar web-app (PWA): det kjører i nettleseren på iPhone og Android, kan legges på
 hjemskjermen som en vanlig app, og fungerer uten nett etter første besøk. All grafikk er håndtegnet SVG i
-tegneseriestil, og lydene lages direkte i nettleseren – det er ingen bilde- eller lydfiler.
+tegneseriestil, og lydene og musikken lages direkte i nettleseren – det er ingen bilde- eller lydfiler.
 
 ## Slik spiller du
 
@@ -14,7 +14,8 @@ tegneseriestil, og lydene lages direkte i nettleseren – det er ingen bilde- el
    10 trykk, ×2 etter 30, ×2,5 etter 60 og ×3 etter 120), og den faller hvis du stopper. Hvert trykk har 5 % sjanse for
    et **kritisk treff** (×5, sjansen øker med komboen) og en sjelden **megakritt** (×25).
 2. **Bygg** økonomi: maisåkre, kufjøs, fabrikker, banker … De tjener penger hele tiden, også når du er borte
-   (opptil 8 timer).
+   (opptil 8 timer). Alt du kjøper, blir bygd i byen din. **Hold inne** en kjøpsknapp for å kjøpe i fart, og se etter
+   merket **Beste kjøp** – det som gir mest igjen for pengene akkurat nå.
 3. **Hær**: rekrutter enheter. Hver enhetstype gir hærstyrke og hører til en klasse: infanteri, kjøretøy, fly eller
    skip.
 4. **Velg fiende**: du bestemmer selv hvem du kriger mot – alle fiendene i kapittelet du er i, i den rekkefølgen du
@@ -35,18 +36,33 @@ tegneseriestil, og lydene lages direkte i nettleseren – det er ingen bilde- el
    ikke plasserer, blir hjemme og kan ikke dø, og i korridorer du taper, mister du flere soldater. **Auto** fordeler etter
    fiendens styrke, men tar ikke hensyn til svakheter. Fiendens oppstilling vises i områdearket, så du kan planlegge og
    bygge riktig hær på forhånd.
-6. **Kampen**: hæren din har liv som tappes av fiendens ild. Trykk på fiendene med røde sikter (treff på rad gir
+6. **Kampen**: troppene står i korridorene du plasserte dem i, rykker fram når det går bra og faller når det går dårlig,
+   på en slagmark som ligner stedet du kriger om (by, fjell, is, øyer, Mars …). Hæren din har liv som tappes av fiendens ild. Trykk på fiendene med røde sikter (treff på rad gir
    **kombo**), bruk **artilleriet**, og stopp fiendens varslede spesialangrep: **kanonsalve** stoppes med **Skjold**
    (trykk i tide), og **stormangrep** stoppes ved å trykke tre ganger på kapteinen. Hver general har også en egen
    **evne** én gang per kamp. **Trekk tilbake** avbryter kampen med færre tap, og **Hopp over** avgjør den med en gang.
-   Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap og flere stjerner.
+   Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap og flere stjerner. Har du mye mer
+   hær enn du trenger, går kampen fortere og gir flere stjerner av seg selv.
 7. **Stjerner**: en seier gir 1–3 stjerner etter hvor mye liv hæren har igjen (over halvparten gir tre). Stjernene gir
    **krigsbytte** (penger), **medaljer** til Krigsskolen, ekstra edelstener og sjanse for en gratis powerup.
-8. Hvert område du erobrer gir mer inntekt. Ta alle områdene i et kapittel for å låse opp neste kapittel med
+8. **Sjefen**: det siste området i hvert kapittel har en sjef (se [Kapitlene](#kapitlene)). Sjefer tåler mer, kaster ting du må
+   trykke bort før de lander (egg, burgere, ananas …), og blir sintere jo nærmere du er seieren. De slipper alltid fra seg
+   en kasse og en powerup.
+9. Hvert område du erobrer gir mer inntekt. Ta alle områdene i et kapittel for å låse opp neste kapittel med
    nye bygninger og enheter.
 
 Tips:
 
+- **Byen din** vokser rundt hovedkvarteret: sveip bortover for å se alt. Trykk på et hus for å kjøpe flere, på et
+  «Til salgs»-skilt for å bygge noe nytt, og på myntene som spretter opp over husene. Med 1, 5, 10, 25 og 50 av samme slag
+  blir det flere hus, og med flere innbyggere går bygda fra gårdsplass til galaktisk hovedstad (ti titler, med edelstener
+  for hver).
+- **Oppdrag**: du har alltid tre små oppdrag (20 ulike slag, tilpasset kapitlet). Hvert gir edelstener, og hvert femte gir
+  en kasse. Et oppdrag du ikke liker, kan byttes ut hvert tredje minutt.
+- **Trofeer**: 54 trofeer i bronse, sølv, gull og diamant – to av dem er hemmelige. Hvert trofé gir edelstener og +1 %
+  inntekt for alltid.
+- **Ohio-Posten**: avisa i stativet ved hovedkvarteret kommer med ny utgave hver gang du tar et område, med egen
+  overskrift for hvert av de 60 områdene. Overskriftene henger også som utklipp på kartet.
 - **Milepæler**: når du eier 10, 25, 50, 100 … av noe, dobles effekten.
 - **Forsyningskasser** faller ned med fallskjerm av og til. Trykk på dem for penger eller ×3 inntekt i 30 sekunder.
 - **Trykk-kraft** kan oppgraderes, så hvert trykk gir mer.
@@ -195,15 +211,15 @@ Koden for reklame og kjøp ligger samlet i `src/js/monetize.js`.
 
 ## Kapitlene
 
-| # | Kapittel | Mål | Nye enheter |
-|---|----------|-----|-------------|
-| 1 | Ohio | Lima, Dayton, Toledo, Athens, Cincinnati, Akron, Cleveland, Columbus | Milits, jeger, monstertruck |
-| 2 | USA | Ti regioner, fra Midtvesten til Washington D.C. | Soldat, stridsvogn, helikopter |
-| 3 | Nord-Amerika | Karibia, Mellom-Amerika, Mexico, Canada, Grønland | Jagerfly, slagskip |
-| 4 | Sør-Amerika | Colombia til Brasil | Dronesverm, hangarskip |
-| 5 | Hele jorda | Norden, Europa, Afrika, Asia, Oseania – og Keiserpingvinen i Antarktis | Kamprobot, superrakett |
-| 6 | Solsystemet | Månen, Mars, Venus … Pluto, alle okkupert av romvesener | Romsoldat, romjager, laserkanon |
-| 7 | Alien-galaksen | Seks alien-planeter og Keiser Zorgons moderskip | Mega-mech, Ohio-stjernen |
+| # | Kapittel | Mål | Nye enheter | Sjef |
+|---|----------|-----|-------------|------|
+| 1 | Ohio | Lima, Dayton, Toledo, Athens, Cincinnati, Akron, Cleveland, Columbus | Milits, jeger, monstertruck | Gåsezilla i Columbus |
+| 2 | USA | Ti regioner, fra Midtvesten til Washington D.C. | Soldat, stridsvogn, helikopter | President Ørn i Washington D.C. |
+| 3 | Nord-Amerika | Karibia, Mellom-Amerika, Mexico, Canada, Grønland | Jagerfly, slagskip | Kong Hvalross på Grønland |
+| 4 | Sør-Amerika | Colombia til Brasil | Dronesverm, hangarskip | Don Tukan i Brasil |
+| 5 | Hele jorda | Norden, Europa, Afrika, Asia, Oseania – og Keiserpingvinen i Antarktis | Kamprobot, superrakett | Keiserpingvinen i Antarktis |
+| 6 | Solsystemet | Månen, Mars, Venus … Pluto, alle okkupert av romvesener | Romsoldat, romjager, laserkanon | Overblobb Glorp på Pluto |
+| 7 | Alien-galaksen | Seks alien-planeter og Keiser Zorgons moderskip | Mega-mech, Ohio-stjernen | Keiser Zorgon på moderskipet (er du Zorgon selv, møter du tvillingen) |
 
 ## Prestisje
 
@@ -212,7 +228,7 @@ Når universet er erobret kan du ta **prestisje**: du starter på nytt som en li
 
 - +50 % inntekt og hærstyrke for alltid (★2 gir +100 %, ★3 +150 % osv.)
 - +300 edelstener og en kosmisk kasse
-- du beholder skins, kasser, edelstener, venner, den daglige bonusrekka og reklamefri, mens bygninger, hær,
+- du beholder skins, kasser, edelstener, trofeer, venner, den daglige bonusrekka og reklamefri, mens bygninger, hær,
   trykk-kraft og erobrede områder starter på nytt
 - eksklusive prestisje-skins som ikke finnes i kasser: Prestisjeflagg (★1), et prestisje-skin til hver general (★2),
   Stjernepalasset (★3) og Stjernehæren (★5)
@@ -287,21 +303,36 @@ ut, kamp (hver troppetype har sin egen skytelyd – musket, hagle, maskingevær,
 skipskanon, dronezap, lasergevær, blaster, laserkanon, megakanon og kosmisk stråle – og troppene skyter salver over
 slagmarken med munningsflamme; i tillegg treff, alarm, skjold, artilleri, generalenes evner og en «pling» per
 stjerne), fanebytte, vinduer og zoom
-mellom kapitlene. Lyden kan slås av i innstillingene.
+mellom kapitlene.
+
+**Musikken** skrives også av koden (`src/js/music.js`): ti låter med melodi, akkorder, bass og trommer, lagret som noter i
+tekst. Hvert kapittel har sin egen: country i Ohio, rock i USA, vals med trompeter i Nord-Amerika, bossa nova i Sør-Amerika,
+en stor synth-låt for hele jorda, klokker i solsystemet og noe rart og funky hos romvesenene. Kamper på jorda, kamper i
+rommet og sjefer har også hver sin låt. Tempoet
+øker når sjefen blir sint. Musikken ligger lavere enn lydeffektene, starter først når du trykker (det krever nettleserne),
+og stopper når du legger bort telefonen eller ser en reklame.
+
+Lydeffekter og musikk slås av og på hver for seg i innstillingene.
 
 ## For utviklere
 
 Spillet er skrevet i ren JavaScript uten rammeverk. Byggesteget pakker alt (kode, stil, fonter) inn i én
-HTML-fil på rundt 620 KB.
+HTML-fil på rundt 900 KB (325 KB over nettet).
 
 ```
 src/
   js/main.js      grensesnitt, spill-løkke, lagring
-  js/engine.js    spillmotor (ren logikk, ingen DOM) – økonomi, kamp, lagring/gjenoppretting
+  js/engine.js    spillmotor (ren logikk, ingen DOM) – økonomi, kamp, kjøpsråd, lagring/gjenoppretting
   js/data.js      kapitler, regioner, terreng, taktikk, bygninger og enheter (tekst på norsk og engelsk)
   js/balance.js   priser, inntekt, styrke og forsvar (generert av simulatoren)
   js/art.js       all grafikk som SVG: enheter, bygninger, hovedkvarter, generaler, powerups, planeter, ikoner
   js/mapdata.js   forenklede kart (generert fra kartdata)
+  js/town.js      byen: tomter, hvor mange hus som står der, innbyggere, titler og landskapet
+  js/battlefx.js  slagmarken: troppene, skuddene, eksplosjonene og sjefen (tegnes over kampen)
+  js/scenery.js   landskapene kampene står i, laget av terrenget i området
+  js/bosses.js    de sju sjefene: replikker, svake punkter og hva de kaster (tegningene er i bossart.js)
+  js/goals.js     oppdrag og trofeer (tegningene av trofeene er i trophyart.js)
+  js/news.js      Ohio-Posten: overskrifter og småsaker
   js/cosmetics.js generaler, skins, sjeldenhet og lootkasser (sjanser og garanti)
   js/powerups.js  powerups i hovedkvarteret (sjanser, plasser og effekter)
   js/events.js    hendelser i basen: 47 rare spørsmål med svar og utfall (norsk og engelsk)
@@ -311,11 +342,13 @@ src/
   js/social*.js   leaderboard, venner og innlogging (demo og Firebase)
   js/i18n.js      tekster og tallformatering
   js/audio.js     lydeffekter med Web Audio
-  css/style.css   tegneserietemaet
+  js/music.js     låtene (som noter) og spilleren som setter dem sammen
+  css/            tegneserietemaet (style.css først, så battle, goals, intro, news og town)
 tools/
   build.mjs       bygger docs/ (PWA) og dist/artifact.html
   build-maps.mjs  lager kartene fra US Census- og Natural Earth-data
   simulate.mjs    simulerer en spiller og balanserer spillet
+  test/           tester (se under)
   icons.mjs       lager app-ikonene fra logoen
 assets/           fonter (med lisenser) og app-ikoner
 docs/             ferdig bygget app (dette er det som publiseres)
@@ -338,7 +371,23 @@ npm run app:android  # bygger og åpner Android-appen i Android Studio (etter np
 npm run maps         # lager src/js/mapdata.js på nytt
 npm run sim          # balanserer spillet på nytt og skriver src/js/balance.js
 CHECK=1 npm run sim  # beholder tallene og viser hvor lang tid hvert område tar
+npm test             # regeltester uten nettleser (ett sekund)
+npm run test:play    # spiller gjennom spillet i en ekte nettleser (et drøyt minutt)
 ```
+
+**Tester.** `npm test` sjekker reglene: at norsk og engelsk har de samme tekstene, at hvert område har en overskrift, at
+oppdragene passer kapitlet, at låtene har hele takter, at vinnersjansen som vises stemmer med hvor ofte man vinner, at
+«Beste kjøp» lønner seg, og at gamle og ødelagte lagringer åpnes trygt. `npm run test:play` bygger ikke selv, så kjør
+`npm run build` først. Den spiller som en ny spiller fra første trykk, går gjennom alle faner i alle kapitler i fire
+skjermstørrelser, vinner og taper kamper, slår alle sjefene, trykker på alt i utviklermodus og måler bilder per sekund på en
+bremset prosessor. Den trenger Playwright (`npm i -g playwright && npx playwright install chromium`). Kjør bare noen av
+testene med navn: `npm test -- kamp` eller `npm run test:play -- musikk avis`, og få skjermbilder med
+`BILDER=bilder npm run test:play -- skjermer`.
+
+**Gamle lagringer.** Lagringer har et versjonsnummer (`SAVE_VERSION` i `src/js/engine.js`). Endres balansen mye, flytter
+`restore()` gamle lagringer over én gang, slik at ingen mister noe og neste kamp fortsatt passer. De som har spilt før, får
+da et notat om hva som er nytt (`NOTE_ID` i `src/js/main.js`). `tools/test/save-v1.json` er en ekte lagring fra før den siste
+store endringen.
 
 Balansen er laget med en simulator: den spiller spillet med en fornuftig strategi (1,5 trykk per sekund) og
 justerer forsvaret til hvert område slik at hver erobring tar omtrent ønsket tid, fra cirka 30 sekunder for
@@ -348,17 +397,20 @@ inntekten spilleren har når kapitlet starter. Ønsket tempo står øverst i `to
 **Utviklermodus** (for å lete etter feil): åpne innstillingene og trykk 7 ganger på versjonslinja nederst (eller åpne
 spillet med `#dev` på slutten av adressen). Da kommer en verktøyknapp nede til venstre med snarveier: penger,
 edelstener, medaljer, kasser, powerups og alle skins; hær (beste enhet, nok til 100 % eller nesten ingenting) og «ta
-valgt fiende nå»; hopp til et hvilket som helst kapittel, fullfør kapittelet og prestisje; start en bestemt eller
+valgt fiende nå»; hopp til et hvilket som helst kapittel, kjemp mot sjefen, gjør oppdragene klare, ta alle trofeene,
+fullfør kapittelet og prestisje; start en bestemt eller
 tilfeldig hendelse, daglig bonus igjen eller dag 7, forsyningskasse, kombo og tvunget kritisk treff eller megakritt,
 «borte i 1 eller 8 timer»; bytt general uten ventetid; test mellomreklame og belønningsreklame og slå reklamefri av
-og på; et lydbrett med alle lydene (blant annet alle skytelydene) og en nivåmåler som viser om lyden faktisk spilles;
+og på; et lydbrett med alle lydene (blant annet alle skytelydene) og alle låtene, og en nivåmåler som viser om lyden
+faktisk spilles;
 bytt språk, vis alle skins og et info-overlay med FPS; og kopier, lim inn eller nullstill lagringen. Lagringer der
 verktøyene er brukt, sendes ikke til det globale leaderboardet. Utviklermodus finnes ikke i app-versjonene. Versjonen
 i innstillingene viser hvilken versjon av spillet du har, så du ser om en oppdatering er lastet inn.
 
 For testing: åpne spillet med `#debug` på slutten av adressen. Da finnes `window.__ohio` i konsollen med
 hjelpere som `give(1e6)`, `gems(500)`, `power(100)`, `win()`, `era(4)`, `event('hunger')` (start en hendelse),
-`daily('', 0)` (nullstill daglig bonus), `combo(120)` og `gen('zorgon')`. Med `#debug&noauto` kommer det ingen
+`daily('', 0)` (nullstill daglig bonus), `combo(120)`, `gen('zorgon')`, `fight('columbus', 2)` (start en kamp med to ganger
+så stor hær som forsvaret), `goals()` og `music()`. Med `#debug&noauto` kommer det ingen
 hendelser eller daglig bonus-vindu av seg selv (nyttig i automatiske tester).
 
 ## Lisenser og kreditering

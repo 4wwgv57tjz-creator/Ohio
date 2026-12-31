@@ -2,11 +2,25 @@
 // Kjør: npm run build && npm run test:play            (alle)
 //       npm run test:play -- kamper musikk            (bare noen)
 //       BILDER=mappe npm run test:play -- skjermer    (lagrer skjermbilder også)
+//       GAME=dist/artifact.html npm run test:play     (en annen versjon: en fil eller en adresse)
 // Krever Playwright: npm i -g playwright && npx playwright install chromium
-const path = require('path'), fs = require('fs');
+const path = require('path'), fs = require('fs'), http = require('http');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { console.log('Fant ikke Playwright. Installer med: npm i -g playwright && npx playwright install chromium'); process.exit(2); }
-const PAGE = process.env.GAME || 'file://' + path.join(__dirname, '..', '..', 'docs', 'index.html');
+const GAME = process.env.GAME || path.join(__dirname, '..', '..', 'docs', 'index.html');
+let PAGE = GAME;
+// Filer deles ut over http, slik spillerne får dem. (For sider åpnet rett fra disk mister Chromium av og til
+// localStorage når siden lastes på nytt, også på en helt tom side.)
+const serve = () => new Promise((done) => {
+  if (/^https?:/.test(GAME)) return done(null);
+  const file = path.resolve(GAME.replace(/^file:\/\//, ''));
+  if (!fs.existsSync(file)) { console.log(`Fant ikke ${file}. Kjør «npm run build» først.`); process.exit(2); }
+  const srv = http.createServer((q, r) => {
+    if (q.url.split(/[?#]/)[0] !== '/') { r.writeHead(404); return r.end(); }
+    r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); fs.createReadStream(file).pipe(r);
+  });
+  srv.listen(0, '127.0.0.1', () => { PAGE = `http://127.0.0.1:${srv.address().port}/`; done(srv); });
+});
 const SHOTS = process.env.BILDER || '';
 const SAVE_KEY = 'totw-ohio-save-v1';
 const FIRST = ['lima', 'midwest', 'caribbean', 'colombia', 'norden', 'moon', 'zorg'];
@@ -21,7 +35,7 @@ class Play {
   async open({ size = '390x664', lang = 'nb', hash = '#debug&noauto', save = null, calm = false } = {}) {
     const [width, height] = size.split('x').map(Number);
     this.b = await chromium.launch();
-    this.ctx = await this.b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: calm ? 'reduce' : 'no-preference', deviceScaleFactor: SHOTS ? 2 : 1 });
+    this.ctx = await this.b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: calm ? 'reduce' : 'no-preference', deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: 'block' });
     if (save) await this.ctx.addInitScript(([k, s]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, s); }, [SAVE_KEY, JSON.stringify(save)]);
     this.size = size; this.w = width; this.h = height; this.lang = lang;
     const p = (this.p = await this.ctx.newPage());
@@ -286,6 +300,28 @@ const TESTS = {
     for (const t of TABS) { await T.p.click('#tab-' + t); await T.wait(250); const l = await loops(); T.ok(`fanen ${t} står stille`, !l.length, [...new Set(l)].join()); }
     const won = await T.fight('midwest', 5); T.ok('kamp virker', won.win); await T.clear(); const b = await T.fight('capital', 5, { watch: 1500 }); T.ok('sjefskamp virker', b.win);
   },
+  // I en låst ramme uten lagring, slik en delt side kan bli vist. Kommer det en ny versjon mens man spiller, lastes siden
+  // på nytt, og da skal man fortsette der man var
+  async ramme(T, size) {
+    const [width, height] = size.split('x').map(Number); T.b = await chromium.launch(); T.ctx = await T.b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const old = JSON.parse(fs.readFileSync(path.join(__dirname, 'save-v1.json'), 'utf8'));
+    const show = async (data) => {
+      const p = await T.ctx.newPage(); p.setDefaultTimeout(8000); p.on('pageerror', (e) => T.errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/ERR_|Failed to load/.test(m.text())) T.errors.push(m.text()); });
+      await p.addInitScript((data) => { if (window.top !== window.self) window.claude = { hot: { ready: (f) => setTimeout(() => f(data || {}), 30), snapshot: (f) => { window.__snap = f; } } }; }, data);
+      await p.setContent(`<!doctype html><style>*{margin:0}html,body{height:100%}iframe{border:0;width:100%;height:100%;display:block}</style><iframe sandbox="allow-scripts" src="${PAGE}#debug&noauto"></iframe>`);
+      let f = null; for (let i = 0; i < 60 && !f; i++) { await p.waitForTimeout(100); f = p.frames().find((x) => x.url().startsWith(PAGE)); if (f && !(await f.evaluate(() => !!window.__ohio).catch(() => false))) f = null; }
+      if (!f) throw new Error('spillet åpnet seg ikke i rammen'); return { p, f };
+    };
+    const a = await show(null), f = a.f; T.ok('lagringen er sperret', await f.evaluate(() => { try { return !localStorage; } catch { return true; } }));
+    await f.click('[data-action="intro-general"][data-id="buckeye"]'); await f.fill('#village-name', 'Ramme'); await f.click('[data-action="intro-start"]'); await f.click('.era-intro [data-action="close"]');
+    await f.evaluate(() => { window.__ohio.give(4321); window.__ohio.render(); }); await f.click('#tab-build'); await f.click('#tab-base');
+    const snap = await f.evaluate(() => JSON.parse(JSON.stringify(window.__snap()))); T.ok('spillet gir fra seg lagringen', snap.save?.village === 'Ramme' || JSON.stringify(snap.save).includes('Ramme')); await a.p.close();
+    const b = await show(snap), s = await b.f.evaluate(() => window.__ohio.state()); T.ok('fortsetter der man var', JSON.stringify(s).includes('Ramme') && s.money >= 4321, JSON.stringify({ money: s.money })); T.ok('ingen startskjerm igjen', (await b.f.locator('.intro-back').count()) === 0); await b.p.close();
+    // den som hadde den gamle versjonen åpen
+    const c = await show({ save: { ...old, lastSeen: Date.now() - 2000 } }), m = await c.f.evaluate(() => { const s = window.__ohio.state(); return { won: Object.keys(s.conquered).length, note: document.querySelectorAll('.note-modal').length }; });
+    T.ok('gammel versjon åpen: områdene er med', m.won === Object.keys(old.conquered).length, JSON.stringify(m)); T.ok('gammel versjon åpen: notatet vises', m.note === 1); await c.f.click('[data-action="note-ok"]'); await c.p.waitForTimeout(400);
+    T.p = c.f; await T.clear(); const id = await c.f.evaluate((first) => { const s = window.__ohio.state(); return first[s.era]; }, FIRST); T.ok('kan kjempe videre', (await T.fight(id, 5)).win);
+  },
   // Bilder per sekund i tunge situasjoner, med prosessoren bremset til en firedel
   async ytelse(T) {
     const p = await T.open(); await T.start(); await T.chapter(6); const cdp = await T.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -298,12 +334,13 @@ const RUNS = [
   ['skjermer', '375x548', 'nb'], ['skjermer', '390x664', 'en'], ['skjermer', '430x800', 'nb'], ['skjermer', '1280x800', 'nb'],
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
-  ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'],
+  ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];
 const ALONE = [['ytelse']]; // måler fart, så den får maskinen for seg selv
 
 (async () => {
   const want = process.argv.slice(2), pick = (r) => !want.length || want.includes(r[0]) || want.includes(r.join(' '));
+  await serve();
   const t0 = Date.now(); let bad = 0, n = 0;
   const one = async (r) => {
     const T = new Play(r.join('-')), t = Date.now();

@@ -177,6 +177,11 @@ group('Kjøpsråd: «Beste kjøp» er noe man kan kjøpe, og lønner seg', () =>
       ok(`kapittel ${e + 1} ${kind}: finnes og er låst opp`, !!it && E.isAvailable(s, it), x?.id);
       ok(`kapittel ${e + 1} ${kind}: helt antall`, Number.isInteger(x.q) && x.q >= 1, x.q);
     }
+    // har man bygd alt i bunn, frister det neste kapitlet – men det er låst
+    const rich = structuredClone(s); rich.money = 1e90;
+    for (const b of BUILDINGS) if (E.isAvailable(s, b)) rich.buildings[b.id] = 950;
+    for (const u of UNITS) if (E.isAvailable(s, u)) rich.units[u.id] = 950;
+    for (const kind of ['b', 'u']) ok(`kapittel ${e + 1} ${kind}: anbefaler aldri noe som er låst`, E.isAvailable(rich, (kind === 'b' ? BUILDINGS : UNITS).find((q) => q.id === E.bestBuy(rich, kind).id)));
     // å følge rådet skal gi mer inntekt på en time enn alltid å kjøpe det billigste
     const run = (pick) => { const q = structuredClone(s); let left = 3600, n = 0; while (left > 0 && n++ < 4000) { const id = pick(q); const cost = E.costFor('b', id, q.buildings[id] || 0, 1), inc = E.incomePerSec(q); const wait = Math.max(0, cost - q.money) / inc; if (wait > left) break; left -= wait; q.money += wait * inc - cost; q.buildings[id] = (q.buildings[id] || 0) + 1; } return E.incomePerSec(q); };
     const open = BUILDINGS.filter((b) => E.isAvailable(s, b));

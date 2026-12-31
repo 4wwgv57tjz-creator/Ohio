@@ -135,16 +135,29 @@ const iconDir = p('assets/icons/');
 if (existsSync(iconDir)) for (const f of readdirSync(iconDir)) copyFileSync(new URL(f, iconDir), p('docs/icons/' + f));
 else console.warn('Mangler assets/icons – kjør: node tools/icons.mjs');
 
-// 4) Artifact-fragment (claude.ai legger selv på <!doctype>, <head> og <body>)
+// 4) Siden som deles på claude.ai (demo-reklame og demo-leaderboard). Et helt dokument, med en kort beskrivelse til søket der.
 mkdirSync(p('dist/'), { recursive: true });
-const fragment = `<title>${TITLE}</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+const SEARCH = 'Take over the world Ohio er et mobilspill i tegneseriestil: du starter som en liten bygd i Ohio og tar over verden, område for område, helt til verdensrommet. '
+  + 'Du trykker på hovedkvarteret for å tjene penger, bygger en by, samler en hær og kjemper mot sju sjefer, fra kjempegåsa Gåsezilla til en romkeiser. '
+  + 'Det har musikk, oppdrag, trofeer og skins, på norsk og engelsk. Sjanger: tycoon, idle, clicker og krigsspill på kart.';
+const shared = `<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>${TITLE}</title>
+<meta name="claude:search" content="${SEARCH}">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#7fd3ff">
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
 <style>${fontCss}${css}</style>
+</head>
+<body>
 ${loading}
 <script>${safe(jsDemo)}</script>
+</body>
+</html>
 `;
-writeFileSync(p('dist/artifact.html'), fragment);
+writeFileSync(p('dist/artifact.html'), shared);
 
 // 5) Spillportaler: portalen viser reklamen og deler inntekten. Kjøp med ekte penger er av.
 for (const portal of ['crazygames', 'poki']) {
@@ -170,7 +183,7 @@ ${loading}
 
 const kb = (s) => (Buffer.byteLength(s) / 1024).toFixed(0) + ' KB';
 console.log(`JS ${kb(js)} · CSS ${kb(css)} · fonter ${kb(fontCss)}`);
-console.log(`docs/index.html ${kb(pwa)} · dist/artifact.html ${kb(fragment)} · versjon ${hash}`);
+console.log(`docs/index.html ${kb(pwa)} · dist/artifact.html ${kb(shared)} · versjon ${hash}`);
 console.log(`Reklame i docs/: ${(userCfg.ads && userCfg.ads.provider) || 'demo'} · kjøp: ${(userCfg.payments && userCfg.payments.provider) || 'demo'} · portalversjoner i builds/crazygames og builds/poki`);
 
 // 6) App-versjonen (Capacitor): AdMob-reklame. Kjøp med ekte penger er av til kjøp i appen (StoreKit / Google Play
