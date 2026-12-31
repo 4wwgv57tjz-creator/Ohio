@@ -601,6 +601,7 @@ function scrollTown(off, smooth = true) {
 }
 function setupTown() {
   const el = $('#town');
+  if (!el.clientWidth) return; // skjult bak en kamp
   town.vw = el.clientWidth;
   // størrelsen på byen følger skjermen, men de nærmeste tomtene skal alltid stikke fram på hver side
   town.z = Math.max(0.84, Math.min(1.4, el.clientHeight / 262, (town.vw / 2 + 14) / (HQ_HALF + PLOT_W / 2)));
@@ -2166,11 +2167,21 @@ function devArmy(id, power) {
   S.units = {};
   const pool = ['inf', 'veh', 'air', 'sea'].map((cls) => topUnit(cls, r.era)).filter(Boolean);
   const ratio = () => { const q = E.prepareBattle(S, id); return q ? q.P / q.D : 0; };
-  // én troppetype om gangen i små steg, så milepælene (som dobler styrken) ikke skyter over målet
-  for (let i = 0; i < 900 && ratio() < power; i++) { const u = pool[i % pool.length]; S.units[u.id] = (S.units[u.id] || 0) + Math.max(1, Math.round((S.units[u.id] || 0) * 0.04)); }
+  // én troppetype om gangen i små steg, så milepælene (som dobler styrken) ikke skyter over målet.
+  // Ber man om overmakt, skal det også være nok tropper til å fylle korridorene.
+  for (let i = 0; i < 900 && (ratio() < power || (power >= 1.5 && E.chanceFor(S, id) < 0.9)); i++) { const u = pool[i % pool.length]; S.units[u.id] = (S.units[u.id] || 0) + Math.max(1, Math.round((S.units[u.id] || 0) * 0.04)); }
   return null;
 }
 let battleFx = null; // slagmarken i kampen som pågår (for utviklermodus og tester)
+// Kampen dekker hele skjermen. Byen med alle animasjonene skjules imens, ellers bruker mobilen en tredel av kreftene på noe ingen ser.
+let hiddenTop = 0;
+function hideBehind(yes) {
+  const app = $('#app'), scr = $('#scr-' + tab);
+  if (app.classList.contains('in-battle') === yes) return;
+  if (yes) hiddenTop = scr.scrollTop;
+  app.classList.toggle('in-battle', yes);
+  if (!yes && scr.scrollTop !== hiddenTop) scr.scrollTop = hiddenTop; // noen nettlesere glemmer hvor langt man hadde rullet
+}
 function showBattle(r, prep) {
   modalCount++;
   updateTutorial();
@@ -2222,6 +2233,7 @@ function showBattle(r, prep) {
     </div>
   </div>`;
   $('#overlay-root').appendChild(ov);
+  setTimeout(() => { if (ov.isConnected) hideBehind(true); }, 320); // når kampen har tonet inn
   music();
   const meFill = $('.bbar.me .bbar-fill', ov), foeFill = $('.bbar.foe .bbar-fill', ov);
   const field = $('.battlefield', ov), targets = $('.targets', ov), sayEl = $('.boss-say', ov);
@@ -2455,7 +2467,7 @@ function showBattle(r, prep) {
     ov.classList.add('ending');
     music();
     const res = E.resolveBattle(S, prep, perf);
-    if (!res) { ov.remove(); modalCount = Math.max(0, modalCount - 1); renderTab(); return; }
+    if (!res) { ov.remove(); hideBehind(false); modalCount = Math.max(0, modalCount - 1); renderTab(); return; }
     Object.assign(res, { hits: st.hits, arty: st.arty, bestCombo: st.bestCombo, blocked: st.blocked, specials: st.blocked + st.missed });
     S.stats.blocked = (S.stats.blocked || 0) + st.blocked;
     lastBattle = res;
@@ -2633,6 +2645,7 @@ function battleDone(btn) {
   const ov = btn.closest('.battle');
   const eraDone = ov && ov.dataset.era === '1';
   ov?.remove();
+  hideBehind(false);
   modalCount = Math.max(0, modalCount - 1);
   selected = null;
   music();

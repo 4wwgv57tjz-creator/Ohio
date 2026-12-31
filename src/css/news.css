@@ -71,4 +71,4 @@
 #hold-n, .hold-n { position: absolute; transform: translate(-50%, -100%); padding: 1px 11px 0; background: var(--gold); border: 3px solid var(--ink); border-radius: 999px; font-family: var(--font-display); font-size: 21px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
 .hold-n.out { opacity: 0; transform: translate(-50%, -190%); transition: opacity 0.4s, transform 0.4s; }
 
-@media (prefers-reduced-motion: reduce) { .newspaper, .toast.paper-toast, .paper-box .pb-new { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .newspaper, .toast.paper-toast, .paper-box .pb-new { animation: none !important; } }

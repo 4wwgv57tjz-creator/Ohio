@@ -122,6 +122,9 @@
   .battle.enraged::after { opacity: 0.3; }
 }
 
+/* se hideBehind i main.js */
+#app.in-battle > .hud, #app.in-battle > main, #app.in-battle > .tabbar { display: none; }
+
 /* Mobil med hakk: siden har polstring oppe og nede (se tools/build.mjs), og kamper og vinduer skal dekke den også.
    Startskjermen blir stående innenfor, for himmelen og papiret går i ett med bakgrunnen der. */
 @media (max-width: 560px) {

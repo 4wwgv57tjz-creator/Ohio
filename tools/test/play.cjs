@@ -1,0 +1,319 @@
+// Spilltester i en ekte nettleser. Hver test spiller i sitt eget vindu, og flere går samtidig.
+// Kjør: npm run build && npm run test:play            (alle)
+//       npm run test:play -- kamper musikk            (bare noen)
+//       BILDER=mappe npm run test:play -- skjermer    (lagrer skjermbilder også)
+// Krever Playwright: npm i -g playwright && npx playwright install chromium
+const path = require('path'), fs = require('fs');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { console.log('Fant ikke Playwright. Installer med: npm i -g playwright && npx playwright install chromium'); process.exit(2); }
+const PAGE = process.env.GAME || 'file://' + path.join(__dirname, '..', '..', 'docs', 'index.html');
+const SHOTS = process.env.BILDER || '';
+const SAVE_KEY = 'totw-ohio-save-v1';
+const FIRST = ['lima', 'midwest', 'caribbean', 'colombia', 'norden', 'moon', 'zorg'];
+const BOSSES = ['columbus', 'capital', 'greenland', 'brasil', 'antarctica', 'pluto', 'mothership'];
+const SONGS = ['ohio', 'usa', 'na', 'sa', 'world', 'solar', 'galaxy'];
+const TABS = ['base', 'build', 'army', 'map', 'shop', 'top'];
+
+// ---------- hjelpere ----------
+class Play {
+  constructor(name) { this.name = name; this.lines = []; this.bad = 0; this.errors = []; }
+  ok(what, cond, extra = '') { if (!cond) this.bad++; this.lines.push(`   ${cond ? 'ok  ' : 'FEIL'} ${what}${extra !== '' && (!cond || process.env.ALT) ? '  → ' + extra : ''}`); return cond; }
+  async open({ size = '390x664', lang = 'nb', hash = '#debug&noauto', save = null, calm = false } = {}) {
+    const [width, height] = size.split('x').map(Number);
+    this.b = await chromium.launch();
+    this.ctx = await this.b.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, reducedMotion: calm ? 'reduce' : 'no-preference', deviceScaleFactor: SHOTS ? 2 : 1 });
+    if (save) await this.ctx.addInitScript(([k, s]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, s); }, [SAVE_KEY, JSON.stringify(save)]);
+    this.size = size; this.w = width; this.h = height; this.lang = lang;
+    const p = (this.p = await this.ctx.newPage());
+    p.setDefaultTimeout(8000);
+    p.on('pageerror', (e) => this.errors.push(e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !/ERR_|Failed to load/.test(m.text())) this.errors.push(m.text()); });
+    await p.goto(PAGE + hash);
+    await p.waitForFunction(() => window.__ohio);
+    return p;
+  }
+  wait(ms) { return this.p.waitForTimeout(ms); }
+  run(f, a) { return this.p.evaluate(f, a); }
+  state(f = '') { return this.run((f) => { const s = window.__ohio.state(); return f ? s[f] : s; }, f); }
+  async shot(n) { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await this.p.screenshot({ path: path.join(SHOTS, `${this.name}-${n}.png`) }); } }
+  // lukker vinduer slik en spiller gjør det, og fjerner dem som ikke har lukkeknapp
+  clear() { return this.run(() => { for (let i = 0; i < 6; i++) { const m = [...document.querySelectorAll('.modal-back')].pop(); if (!m) break; const c = m.querySelector('[data-action="close"], [data-action="collect"], [data-action="note-ok"], [data-action="goto-build"]'); if (c) c.click(); m.remove(); } }); }
+  async start({ gen = 'drip', name = 'Lima' } = {}) {
+    const p = this.p;
+    if (this.lang === 'en') await p.click('[data-action="intro-lang"][data-lang="en"]');
+    await p.click(`[data-action="intro-general"][data-id="${gen}"]`);
+    await p.fill('#village-name', name);
+    await p.click('[data-action="intro-start"]');
+    await p.click('.era-intro [data-action="close"]');
+  }
+  // rett inn i kapittel e med noen bygninger og tropper
+  async chapter(e, extra = {}) {
+    await this.run(([e, extra]) => {
+      const o = window.__ohio; o.era(e); const s = o.state();
+      s.tut = 9; s.stats.won = 9; s.settings.vibrate = false;
+      const b = ['corn', 'cow', 'gas', 'factory', 'oil', 'burger', 'bank', 'coffee', 'goldmine', 'tech', 'rocketbase', 'mooncheese', 'asteroid', 'antimatter', 'dyson'], n = [3, 5, 7, 9, 11, 13, 15][e];
+      s.buildings = Object.fromEntries(b.slice(0, n).map((id, i) => [id, Math.max(2, 34 - i * 2)]));
+      s.units = { militia: 30, hunter: 24, truck: 16, ...(e > 0 ? { soldier: 20, tank: 11, heli: 6 } : {}), ...(e > 1 ? { jet: 9, ship: 5 } : {}) };
+      s.money = 4000 * 40 ** e; Object.assign(s, extra); o.town(); o.render();
+    }, [e, extra]);
+    await this.clear();
+  }
+  // en kamp fra start til man er tilbake i spillet
+  async fight(id, power, { watch = 350 } = {}) {
+    const p = this.p, err = await this.run(([id, k]) => window.__ohio.fight(id, k), [id, power]);
+    if (err) throw new Error(`${id}: ${err}`);
+    await this.wait(watch);
+    await p.locator('.battle [data-ab="skip"]').click({ force: true });
+    await p.waitForSelector('.battle .result-card', { timeout: 9000 });
+    await this.wait(650);
+    const card = await this.run(() => { const c = document.querySelector('.result-card'), r = c.getBoundingClientRect(); return { win: c.classList.contains('win'), stars: c.querySelectorAll('.result-stars .on').length, text: c.innerText.replace(/\s+/g, ' '), fits: r.top >= -50 && r.bottom <= innerHeight }; });
+    await this.shot('kort-' + id);
+    await p.locator('[data-action="battle-done"]').click({ force: true });
+    await this.wait(250);
+    return card;
+  }
+  async done() { this.ok('ingen feil i konsollen', !this.errors.length, this.errors.slice(0, 3).join(' | ')); await this.b?.close(); }
+}
+
+// Ser etter ting som stikker utenfor skjermen, knapper med avkuttet tekst og tekst som ikke er ferdig utfylt
+const lint = () => {
+  const out = [], W = innerWidth, seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
+  const scr = document.querySelector('.screen:not([hidden])'), roots = [...document.querySelectorAll('.modal-back, .hud, .tabbar, nav'), scr].filter(Boolean);
+  if (document.documentElement.scrollWidth > W) out.push(`siden er ${document.documentElement.scrollWidth} px bred`);
+  if (scr && scr.scrollWidth > scr.clientWidth + 1) out.push(`skjermen ruller sidelengs (${scr.scrollWidth}/${scr.clientWidth})`);
+  for (const root of roots) {
+    const txt = root.innerText || '';
+    const m = txt.match(/undefined|NaN|\[object|\{\w+\}|null/); if (m) out.push(`«${m[0]}» i teksten: ${txt.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' ')}`);
+    for (const b of root.querySelectorAll('.btn, .buy-btn, .chip, .mode-switch button, .tab')) {
+      if (!seen(b)) continue;
+      const r = b.getBoundingClientRect();
+      if (r.left < -1 || r.right > W + 1) { if (!b.closest('.town, .hscroll, [data-scroll-x]') && getComputedStyle(b.parentElement).overflowX !== 'auto') out.push(`knapp utenfor kanten: ${b.innerText.trim().slice(0, 30)} (${Math.round(r.left)}–${Math.round(r.right)})`); }
+      if (b.scrollWidth > b.clientWidth + 3) out.push(`avkuttet knapp: ${b.innerText.trim().replace(/\s+/g, ' ').slice(0, 30)} (${b.scrollWidth}/${b.clientWidth})`);
+    }
+  }
+  return [...new Set(out)];
+};
+
+// ---------- testene ----------
+const TESTS = {
+  // En helt ny spiller følger generalen fra første trykk til Lima er tatt
+  async forste(T, size, lang) {
+    const p = await T.open({ size, lang, hash: '#debug' });
+    const intro = await T.run(() => { const m = document.querySelector('.intro-modal'), r = document.querySelector('[data-action="intro-start"]').getBoundingClientRect(); return { roll: m.scrollHeight - m.clientHeight, end: r.bottom, H: innerHeight, focus: document.activeElement?.id }; });
+    T.ok('startskjermen får plass uten rulling', intro.roll <= 0 && intro.end <= intro.H, JSON.stringify(intro));
+    T.ok('tastaturet spretter ikke opp av seg selv', intro.focus !== 'village-name');
+    await T.start({ name: 'Maisby' }); await T.wait(400);
+    const hq = await p.locator('#hq').boundingBox();
+    const tap = async (n) => { for (let i = 0; i < n; i++) { await p.locator('#hq').dispatchEvent('pointerdown', { clientX: hq.x + hq.width / 2, clientY: hq.y + hq.height / 2, pointerType: 'touch' }); await T.wait(40); } };
+    await tap(8);
+    T.ok('åtte trykk: neste steg er å bygge', (await T.state('tut')) === 1);
+    await p.click('#tab-build'); await p.click('[data-action="buy"][data-id="corn"]'); await T.wait(150);
+    T.ok('maisåker kjøpt: neste steg er hæren', (await T.state('tut')) === 2);
+    for (let i = 0; i < 8 && (await T.state('tut')) === 2; i++) { await p.click('#tab-base'); await tap(16); await p.click('#tab-army'); for (let k = 0; k < 3; k++) await p.locator('[data-action="buy"][data-id="militia"]').click({ force: true }); await T.wait(120); }
+    T.ok('nok milits: klar for kamp', (await T.state('tut')) === 3);
+    await p.click('#tab-map'); await T.wait(500);
+    await p.locator('#map-attack [data-action="attack"]').click({ force: true });
+    await p.locator('#deploy [data-dep="auto"]').click({ force: true });
+    await p.locator('#deploy [data-dep="go"]').click({ force: true });
+    await p.waitForSelector('.battle [data-ab="skip"]'); await T.wait(600);
+    await p.locator('.battle [data-ab="skip"]').click({ force: true });
+    await p.waitForSelector('.battle .result-card'); await T.wait(650);
+    await p.locator('[data-action="battle-done"]').click({ force: true }); await T.wait(900);
+    const s = await T.state(); T.ok('Lima er tatt', !!s.conquered.lima);
+    T.ok('ingen ukjente tekster', !(await T.run(lint)).length, (await T.run(lint)).join(' | '));
+  },
+  // Alle faner i alle kapitler: ingenting stikker ut, er avkuttet eller mangler tekst
+  async skjermer(T, size, lang) {
+    const p = await T.open({ size, lang }); await T.start({ gen: 'buckeye' });
+    const bad = [], foreign = [];
+    for (let e = 0; e < 7; e++) {
+      await T.chapter(e, { prestige: e === 6 ? 2 : 0 });
+      for (const tab of TABS) {
+        await p.click('#tab-' + tab); await T.wait(120);
+        for (const x of await T.run(lint)) bad.push(`kapittel ${e + 1} ${tab}: ${x}`);
+        if (lang === 'en') { const m = (await T.run(() => document.querySelector('.screen:not([hidden])').innerText)).match(/[^\n]*[æøåÆØÅ][^\n]*/); if (m) foreign.push(`${tab}: ${m[0].slice(0, 60)}`); }
+        if (e === 1 || e === 6) await T.shot(`${size}-${lang}-${e + 1}-${tab}`);
+      }
+    }
+    T.ok('alt får plass, og alle tekster er utfylt', !bad.length, [...new Set(bad)].slice(0, 8).join(' | '));
+    if (lang === 'en') T.ok('ingen norske ord på engelsk', !foreign.length, [...new Set(foreign)].slice(0, 5).join(' | '));
+  },
+  // Seier og tap i alle kapitler
+  async kamper(T, size, lang) {
+    await T.open({ size, lang }); await T.start({ gen: lang === 'en' ? 'zorgon' : 'drip' });
+    for (let e = 0; e < 7; e++) {
+      await T.chapter(e);
+      if (e % 2 === (lang === 'en' ? 1 : 0)) {
+        const id = e ? FIRST[e] : 'cleveland'; // Lima er så liten at én jeger slår den
+        const lost = await T.fight(id, 0.12), s = await T.state();
+        T.ok(`kapittel ${e + 1}: tap svekker fienden, og området er ikke tatt`, !lost.win && !s.conquered[id] && s.damage[id] > 0, lost.text.slice(0, 90)); await T.clear();
+      }
+      const won = await T.fight(FIRST[e], 6), s = await T.state();
+      T.ok(`kapittel ${e + 1}: overmakt gir seier og stjerner`, won.win && won.stars >= 2 && !!s.conquered[FIRST[e]], `${won.stars} stjerner: ${won.text.slice(0, 90)}`);
+      T.ok(`kapittel ${e + 1}: kortet får plass`, won.fits);
+      if (lang === 'en') T.ok(`kapittel ${e + 1}: kortet er på engelsk`, !/[æøå]/i.test(won.text), won.text.slice(0, 120));
+      await T.clear();
+    }
+  },
+  // Sjefene: slipper alltid noe, og kapitlet er ferdig når sjefen er slått
+  async sjefer(T, from, to) {
+    const p = await T.open(); await T.start({ gen: 'drip' });
+    for (let e = Number(from); e < Number(to); e++) {
+      await T.chapter(e);
+      await T.run((e) => { const o = window.__ohio, s = o.state(); o.win(1); s.settings.sound = false; }, e);
+      const before = await T.run(() => { const s = window.__ohio.state(); return { pu: Object.values(s.pu.inv).reduce((a, n) => a + n, 0), crates: Object.values(s.crates.inv).reduce((a, n) => a + n, 0) }; });
+      const won = await T.fight(BOSSES[e], 5, { watch: 1300 });
+      const s = await T.run(() => { const s = window.__ohio.state(); return { pu: Object.values(s.pu.inv).reduce((a, n) => a + n, 0), crates: Object.values(s.crates.inv).reduce((a, n) => a + n, 0), bosses: s.bosses }; });
+      T.ok(`${BOSSES[e]}: seier gir powerup og kasse`, won.win && s.pu === before.pu + 1 && s.crates === before.crates + (e < 6 ? 2 : 1), // sjefens kasse, og gullkassa man får for et ferdig kapittel
+        JSON.stringify([before, s]));
+      T.ok(`${BOSSES[e]}: kapitlet er ferdig`, await p.locator('.modal-back').count() > 0, await T.run(() => document.querySelector('.modal')?.innerText.slice(0, 80)));
+      await T.clear();
+    }
+  },
+  // Oppdrag og trofeer
+  async oppdrag(T) {
+    const p = await T.open(); await T.start();
+    await T.run(() => { const s = window.__ohio.state(); s.tut = 9; s.money = 4000; s.buildings = { corn: 3 }; window.__ohio.render(); }); await T.wait(1200);
+    T.ok('tre oppdrag', (await T.run(() => window.__ohio.goals())).list.length === 3);
+    await p.click('#tab-build'); for (let i = 0; i < 5; i++) await p.click('[data-action="buy"][data-id="corn"]');
+    await T.wait(1200); T.ok('beskjed når oppdraget er klart', (await p.locator('.toast.gold').count()) > 0);
+    await p.click('#tab-base'); await T.wait(300);
+    const g0 = await T.state('gems'); await p.locator('.goal-strip.done').click({ force: true }); await T.wait(300);
+    const g = await T.run(() => window.__ohio.goals()); T.ok('edelstener og nytt oppdrag', (await T.state('gems')) > g0 && g.done === 1 && g.list.length === 3, JSON.stringify(g));
+    await T.run(() => { Object.assign(window.__ohio.state().stats, { taps: 2600, crits: 70, won: 34, stars3: 12, bubbles: 40 }); window.__ohio.state().bosses = { goose: 1, eagle: 1 }; });
+    const inc = await T.run(() => window.__ohio.income()); await T.wait(1300);
+    T.ok('nye trofeer gir varsel og mer inntekt', (await p.locator('.trophy-toast').count()) === 1 && (await T.run(() => window.__ohio.income())) > inc);
+    await T.run(() => document.querySelector('[data-action="goals"]').click()); await T.wait(300); await p.locator('[data-action="goals-tab"][data-tab="trophies"]').click(); // knappen ser ulik ut på høye og lave skjermer await T.wait(300);
+    T.ok('trofeskapet viser vunne trofeer', (await T.run(() => Object.keys(window.__ohio.state().trophies).length)) >= 6 && !(await T.run(lint)).length, (await T.run(lint)).join(' | '));
+    await T.shot('skap');
+  },
+  // Riktig låt til riktig tid
+  async musikk(T) {
+    const p = await T.open(), mu = () => T.run(() => window.__ohio.music());
+    T.ok('stille på startskjermen', (await mu()).playing === '');
+    await T.start();
+    for (let e = 0; e < 7; e++) { await T.chapter(e); await T.wait(1150); const m = await mu(); T.ok(`kapittel ${e + 1} spiller ${SONGS[e]}`, m.playing === SONGS[e], m.playing); }
+    for (const [e, id, song] of [[0, 'dayton', 'battle'], [5, 'mars', 'space'], [0, 'columbus', 'boss']]) {
+      await T.chapter(e); const err = await T.run((id) => window.__ohio.fight(id, 2), id); await T.wait(350);
+      T.ok(`${id}: ${song}`, (await mu()).playing === song, err || (await mu()).playing);
+      await p.locator('.battle [data-ab="skip"]').click({ force: true }); await p.waitForSelector('.battle .result-card'); T.ok('stille på resultatkortet', (await mu()).playing === ''); await T.wait(650);
+      await p.locator('[data-action="battle-done"]').click({ force: true }); await T.wait(200); await T.clear();
+    }
+    await T.chapter(1); await p.locator('[data-action="settings"]').first().click(); await p.click('[data-key="music"]'); T.ok('kan slås av', !(await mu()).on && (await mu()).playing === '');
+    await p.click('[data-key="sound"]'); await p.click('[data-key="music"]'); await T.wait(150); T.ok('kan spille selv om lydeffektene er av', (await mu()).playing === 'usa', JSON.stringify(await mu()));
+  },
+  // Ohio-Posten: stativet, avisa, varselet etter seier og utklippet på kartet
+  async avis(T, size, lang) {
+    const p = await T.open({ size, lang }); await T.start(); await T.chapter(0); await T.wait(300);
+    T.ok('ny utgave i stativet', (await p.locator('.paper-box.fresh').count()) === 1);
+    await p.locator('.paper-box').click({ force: true }); await T.wait(500);
+    const fit = () => T.run(() => { const m = document.querySelector('.newspaper'); return m ? m.scrollHeight - m.clientHeight : 99; });
+    T.ok('avisa åpnes og får plass', (await fit()) <= 0, await fit()); await T.shot('avis-' + size);
+    await p.locator('.newspaper .btn').click(); await T.wait(150); T.ok('utgaven er lest', (await p.locator('.paper-box.fresh').count()) === 0);
+    await T.fight('lima', 6); await p.waitForSelector('.paper-toast', { timeout: 12000 }); T.ok('overskrift etter seier', /Lima/.test(await p.locator('.paper-toast').innerText()));
+    await p.locator('.paper-toast .news-clip').click(); await T.wait(300); T.ok('trykk på overskriften åpner avisa', (await p.locator('.newspaper').count()) === 1); await p.locator('.newspaper .btn').click();
+    await p.click('#tab-map'); await T.wait(500); const r = await p.locator('#map-svg [data-id="lima"]').first().boundingBox(); await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); await T.wait(300);
+    T.ok('utklipp på kartet', (await p.locator('#region-sheet .news-clip').count()) === 1);
+    let hit = 0; await p.click('#tab-base'); for (let i = 0; i < 12; i++) { await T.wait(120); hit += await T.run(() => { const r = document.querySelector('.paper-box').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e && e.closest('.paper-box') ? 1 : 0; }); }
+    T.ok('ingen innbyggere stjeler trykket', hit === 12, hit + '/12');
+  },
+  // Hold inne for å kjøpe, og merket på beste kjøp
+  async kjop(T) {
+    const p = await T.open(); await T.start(); await T.chapter(0, { buildings: { corn: 7, cow: 4, gas: 2 }, money: 3000 });
+    const own = () => T.run(() => window.__ohio.state().buildings.corn), rich = () => T.run(() => { window.__ohio.state().money = 1e9; });
+    await p.click('#tab-build'); await T.wait(300); T.ok('ett kort er beste kjøp', (await p.locator('.screen:not([hidden]) .best-tag').count()) === 1);
+    const b = p.locator('.screen:not([hidden]) .buy-btn[data-id="corn"]'), bx = await b.boundingBox(), x = bx.x + bx.width / 2, y = bx.y + bx.height / 2; await rich();
+    const a0 = await own(); await p.mouse.move(x, y); await p.mouse.down(); await T.wait(1400); await p.mouse.up(); const a1 = await own(); await T.wait(400);
+    T.ok('hold inne kjøper mange', a1 - a0 >= 6, `${a0} → ${a1}`); T.ok('stopper når man slipper', (await own()) === a1);
+    await b.click(); T.ok('ett trykk kjøper én', (await own()) === a1 + 1);
+    const cdp = await T.ctx.newCDPSession(p); await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] }); await T.wait(1200); await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); const a2 = await own(); await T.wait(300);
+    T.ok('virker med finger', a2 - a1 >= 5 && (await own()) === a2, `${a1} → ${a2}`);
+    await T.run(() => { const s = window.__ohio.state(); s.buildings.corn = 10; s.money = 200; }); await T.wait(200); await p.mouse.down(); await T.wait(1100); await p.mouse.up(); T.ok('stopper når pengene er slutt', (await T.state('money')) >= 0);
+    await T.wait(700); T.ok('ingen teller blir hengende', (await p.locator('#hold-n, .holding').count()) === 0);
+    await p.click('#tab-army'); await T.wait(300); T.ok('beste kjøp i hæren', (await p.locator('.screen:not([hidden]) .best-tag').count()) === 1);
+  },
+  // Byen: tomter, panel, mynter og sveiping
+  async byen(T) {
+    const p = await T.open(); await T.start(); await T.chapter(0, { buildings: {}, money: 5000 }); await T.wait(300);
+    T.ok('tre tomter til salgs og én som kommer', (await p.locator('.spot.sale').count()) === 3 && (await p.locator('.spot.soon').count()) === 1);
+    await p.locator('.spot[data-id="corn"]').tap({ force: true }); await T.wait(300); await p.locator('#town-panel .buy-btn').tap(); await T.wait(300);
+    T.ok('kjøpt på tomta, og huset står der', (await T.run(() => window.__ohio.state().buildings.corn)) === 1 && (await p.locator('.spot.own[data-id="corn"] .bld').count()) === 1);
+    for (let i = 0; i < 4; i++) await p.locator('#town-panel .buy-btn').tap(); await T.wait(250); T.ok('fem åkrer gir to hus og ny tittel på bygda', (await p.locator('.spot[data-id="corn"] .bld').count()) === 2 && (await T.state('rank')) === 1);
+    await p.locator('.town-panel .tp-x').tap(); T.ok('panelet lukkes', !(await p.locator('#town-panel').isVisible()));
+    await p.waitForSelector('.coin-bub', { timeout: 9000 }); const m = await T.state('money'); await p.locator('.coin-bub').first().tap({ force: true }); await T.wait(200); T.ok('mynten gir penger', (await T.state('money')) > m);
+    const cdp = await T.ctx.newCDPSession(p), off = () => T.run(() => document.querySelector('#town').scrollLeft);
+    const swipe = async (x1, y1, x2, y2) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x1, y: y1 }] }); for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + ((x2 - x1) * i) / 10, y: y1 + ((y2 - y1) * i) / 10 }] }); await T.wait(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await T.wait(450); };
+    const o = await off(); await swipe(195, 330, 130, 334); T.ok('sveip på hovedkvarteret flytter ikke byen', Math.abs((await off()) - o) < 2); await swipe(370, 262, 120, 264); T.ok('sveip på byen flytter den', (await off()) - o > 100, (await off()) - o);
+  },
+  // En ekte lagring fra før de store endringene
+  async gammel(T, size, lang) {
+    const old = JSON.parse(fs.readFileSync(path.join(__dirname, 'save-v1.json'), 'utf8')); old.lastSeen = Date.now() - 3 * 3600e3; old.settings.lang = lang;
+    const p = await T.open({ size, lang, save: old }); await T.wait(600);
+    T.ok('nyhetsnotatet vises og får plass', await T.run(() => { const m = document.querySelector('.note-modal'); return !!m && m.scrollHeight <= m.clientHeight; })); await T.shot('notat');
+    const g = await T.state('gems'); await p.click('[data-action="note-ok"]'); await T.wait(400); T.ok('50 edelstener i gave', (await T.state('gems')) === g + 50);
+    T.ok('så kommer pengene man tjente mens man var borte', (await p.locator('.modal.welcome').count()) === 1); await p.click('[data-action="collect"]'); await T.wait(300);
+    const s = await T.state(); T.ok('ingenting er borte', s.name === old.name && s.era === old.era && Object.keys(old.buildings).every((k) => s.buildings[k] >= old.buildings[k]));
+    for (const t of TABS) { await p.click('#tab-' + t); await T.wait(150); const l = await T.run(lint); T.ok('fanen ' + t, !l.length, l.join(' | ')); }
+    await p.reload(); await p.waitForFunction(() => window.__ohio); await T.wait(400); T.ok('notatet kommer ikke igjen', (await p.locator('.note-modal').count()) === 0);
+  },
+  // Alle knappene i utviklerpanelet
+  async utvikler(T, part, parts) {
+    const p = await T.open({ hash: '#debug&noauto&dev' }); await T.start(); await T.chapter(1);
+    const open = async () => { if (!(await p.locator('.dev-modal').count())) await T.run(() => document.querySelector('[data-action="dev-open"]').click()); };
+    await open();
+    const ids = (await T.run(() => [...new Set([...document.querySelectorAll('.dev-modal [data-dev]')].map((b) => b.dataset.dev))])).filter((x) => !['off', 'reset', 'importgo', 'snd'].includes(x)).filter((_, i) => i % Number(parts) === Number(part));
+    const bad = [];
+    for (const id of ids) {
+      const n = T.errors.length;
+      await open(); await T.run((id) => document.querySelector(`.dev-modal [data-dev="${id}"]`).click(), id); await T.wait(330);
+      if (id === 'bossfight') { await p.waitForSelector('.battle [data-ab="skip"]'); await T.wait(300); await p.locator('.battle [data-ab="skip"]').click({ force: true }); await p.waitForSelector('.result-card'); await T.wait(650); await p.locator('[data-action="battle-done"]').click({ force: true }); await T.wait(300); }
+      if (id.startsWith('ad')) await T.wait(400);
+      const s = await T.run(() => { const s = window.__ohio.state(); return Number.isFinite(s.money) && Number.isFinite(s.gems) && !!document.querySelector('#tab-base'); });
+      if (T.errors.length > n || !s) bad.push(id);
+      await T.run(() => { document.querySelectorAll('.ad-overlay, .demo-ad').forEach((x) => x.remove()); }); await T.clear();
+    }
+    T.ok(`${ids.length} knapper virker`, ids.length > 5 && !bad.length, bad.join() || ids.join());
+    if (Number(part) === 0) {
+      await open(); const snd = await T.run(() => { const bs = [...document.querySelectorAll('.dev-modal [data-dev="snd"]')]; bs.forEach((b) => b.click()); return bs.length; }); await T.wait(500); T.ok(`${snd} lyder kan spilles`, snd > 40 && !T.errors.length, T.errors[0]);
+    }
+  },
+  // Rolig modus (prefers-reduced-motion): ingenting går i ring, men alt virker
+  async rolig(T) {
+    await T.open({ calm: true });
+    const loops = () => T.run(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName || '?'));
+    T.ok('startskjermen står stille', !(await loops()).length, [...new Set(await loops())].join());
+    await T.start(); await T.chapter(1); await T.wait(400); T.ok('basen står stille', !(await loops()).length, [...new Set(await loops())].join());
+    for (const t of TABS) { await T.p.click('#tab-' + t); await T.wait(250); const l = await loops(); T.ok(`fanen ${t} står stille`, !l.length, [...new Set(l)].join()); }
+    const won = await T.fight('midwest', 5); T.ok('kamp virker', won.win); await T.clear(); const b = await T.fight('capital', 5, { watch: 1500 }); T.ok('sjefskamp virker', b.win);
+  },
+  // Bilder per sekund i tunge situasjoner, med prosessoren bremset til en firedel
+  async ytelse(T) {
+    const p = await T.open(); await T.start(); await T.chapter(6); const cdp = await T.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    const fps = (scroll) => T.run((scroll) => new Promise((done) => { const t = [], el = document.querySelector('#town'); let l = performance.now(), k = 0; const f = (n) => { t.push(n - l); l = n; if (scroll && el) el.scrollLeft += k++ % 80 < 40 ? 9 : -9; if (t.length < 120) requestAnimationFrame(f); else { t.sort((a, b) => a - b); done({ midt: +t[60].toFixed(1), treg: +t[112].toFixed(1) }); } }; requestAnimationFrame(f); }), scroll);
+    await T.wait(500); const town = await fps(true); T.ok('byen flyter', town.midt < 40, JSON.stringify(town));
+    await T.run(() => window.__ohio.fight('mothership', 1.1)); await T.wait(2500); const war = await fps(false); T.ok('sjefskampen flyter', war.midt < 50, JSON.stringify(war)); T.lines.push(`        byen ${town.midt} ms per bilde, siste sjefskamp ${war.midt} ms (prosessor ×¼)`);
+  },
+};
+const RUNS = [
+  ['skjermer', '375x548', 'nb'], ['skjermer', '390x664', 'en'], ['skjermer', '430x800', 'nb'], ['skjermer', '1280x800', 'nb'],
+  ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
+  ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
+  ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'],
+];
+const ALONE = [['ytelse']]; // måler fart, så den får maskinen for seg selv
+
+(async () => {
+  const want = process.argv.slice(2), pick = (r) => !want.length || want.includes(r[0]) || want.includes(r.join(' '));
+  const t0 = Date.now(); let bad = 0, n = 0;
+  const one = async (r) => {
+    const T = new Play(r.join('-')), t = Date.now();
+    try { await TESTS[r[0]](T, ...r.slice(1)); } catch (e) { T.ok('kom gjennom hele testen', false, e.message.split('\n')[0]); await T.shot('krasj').catch(() => {}); }
+    await T.done().catch(() => {});
+    n++; bad += T.bad; console.log(`${T.bad ? 'FEIL' : 'ok  '} ${r.join(' ')} (${((Date.now() - t) / 1000).toFixed(0)} s)`); for (const l of T.lines) if (process.env.ALT || !l.startsWith('   ok')) console.log(l);
+  };
+  const queue = RUNS.filter(pick);
+  await Promise.all(Array.from({ length: Number(process.env.SAMTIDIG || 4) }, async () => { while (queue.length) await one(queue.shift()); }));
+  for (const r of ALONE.filter(pick)) await one(r);
+  console.log(`\n${n} tester på ${((Date.now() - t0) / 1000).toFixed(0)} s: ${bad ? bad + ' FEIL' : 'alt ok'}`);
+  process.exit(bad ? 1 : 0);
+})();

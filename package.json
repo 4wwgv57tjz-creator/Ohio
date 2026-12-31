@@ -8,6 +8,8 @@
     "maps": "node tools/build-maps.mjs",
     "build": "node tools/build.mjs",
     "sim": "node tools/simulate.mjs",
+    "test": "node tools/test/rules.mjs",
+    "test:play": "node tools/test/play.cjs",
     "dev": "node tools/build.mjs && npx --yes http-server docs -p 8080 -c-1",
     "app:sync": "node tools/build.mjs && npx cap sync",
     "app:ios": "node tools/build.mjs && npx cap sync ios && npx cap open ios",
