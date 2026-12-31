@@ -266,6 +266,43 @@ const TESTS = {
     const o = await off(); await swipe(195, 330, 130, 334); T.ok('sveip på hovedkvarteret flytter ikke byen', Math.abs((await off()) - o) < 2); await swipe(370, 262, 120, 264); T.ok('sveip på byen flytter den', (await off()) - o > 100, (await off()) - o);
   },
   // En ekte lagring fra før de store endringene
+  // påfunnene i byen: hvert av dem skal gå over av seg selv uten å koste noe, og kunne klares med vanlige trykk
+  async pafunn(T, ids, e, lang) {
+    const p = await T.open({ lang }); await T.start(); await T.chapter(Number(e), { trophies: {} }); await T.wait(700); await T.clear();
+    const now = () => T.run(() => window.__ohio.happening()), money = () => T.state('money');
+    for (const id of ids.split(',')) {
+      const m0 = await money(), g0 = await T.state('gems');
+      await T.run((id) => window.__ohio.happen(id, 4), id); let last = null;
+      for (let i = 0; i < 90; i++) { const x = await now(); if (!x) break; last = x; await T.wait(100); }
+      T.ok(`${id}: går over av seg selv`, last && last.over && !last.won && !(await now()) && !(await p.locator('.happen, .hp-msg').count()), JSON.stringify(last)); T.ok(`${id}: koster ingenting`, (await money()) >= m0 && (await T.state('gems')) >= g0);
+      const wins = (await T.state('stats')).happ || 0; await T.run((id) => window.__ohio.happen(id), id); T.ok(`${id}: sier hva man skal gjøre`, (await p.locator('.hp-msg').innerText()).length > 8);
+      for (let i = 0; i < 160; i++) {
+        const x = await now(); if (!x) break; last = x;
+        // trykk på noe man kan nå, slik en spiller ville gjort
+        const q = !x.over && await T.run(() => {
+          const l = [...document.querySelectorAll('.happen button.hp')].filter((b) => {
+            const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, up = (b.firstElementChild?.style.transform || '').match(/translateY\((-?[\d.]+)%/);
+            return x > 8 && x < innerWidth - 8 && y > 60 && r.width > 6 && !b.matches('.out') && !(b.matches('.hp-hole') && (!up || +up[1] > 45)) && document.elementFromPoint(x, y)?.closest('button') === b;
+          });
+          if (!l.length) return null;
+          const r = l[Math.floor(Math.random() * l.length)].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];
+        });
+        if (q) await p.touchscreen.tap(q[0], q[1]); await T.wait(90);
+      }
+      T.ok(`${id}: klart med trykk`, last && last.won && last.sum > 0 && ((await T.state('stats')).happ || 0) === wins + 1, JSON.stringify(last)); T.ok(`${id}: trykket gikk ikke gjennom til huset bak`, !(await p.locator('#town-panel').isVisible())); await T.clear();
+    }
+    // går man et annet sted mens noe skjer, er det bare borte
+    await T.run(() => window.__ohio.happen('goose')); await T.wait(400); await p.click('#tab-shop'); await T.wait(250); T.ok('borte når man går til en annen fane', !(await now()) && !(await p.locator('.happen').count()));
+  },
+  // døgn og vær: himmelen skifter, det går an å lese teksten, og alt er borte på de andre fanene
+  async himmel(T) {
+    const p = await T.open(); await T.start(); await T.chapter(1); await T.clear(); const sky = (k) => T.run((k) => window.__ohio.sky(k), k), op = (s) => T.run((s) => Number(getComputedStyle(document.querySelector(s)).opacity), s);
+    T.ok('dagen er lys', (await sky()).join() === 'day,' && (await op('.sky-night')) === 0); await p.addStyleTag({ content: '*,*::before,*::after{transition-duration:.01s!important;transition-delay:0s!important}' });
+    await sky('night'); await T.wait(200); T.ok('natta er mørk, med lys i husene', (await op('.sky-night')) === 1 && (await op('.town-lights')) === 1 && (await op('.moon')) === 1); T.ok('statuslinja er mørk om natta', (await T.run(() => document.querySelector('meta[name="theme-color"]').content)) === '#15123f');
+    await p.click('#tab-build'); await T.wait(150); T.ok('de andre fanene er lyse om natta', (await T.run(() => getComputedStyle(document.querySelector('.sky-night')).display)) === 'none' && (await T.run(() => document.querySelector('meta[name="theme-color"]').content)) !== '#15123f'); await p.click('#tab-base');
+    await sky('rain'); await T.wait(200); T.ok('det regner', (await op('.town-wet')) === 1 && (await T.run(() => !document.querySelector('#gen-say').hidden))); await sky('dry'); await sky('day'); await sky('bow'); await T.wait(200); T.ok('regnbue etterpå', (await op('.town-bow')) > 0.5 && (await op('.town-wet')) === 0);
+    await T.chapter(5); await sky('night'); T.ok('i rommet er det bare rommet', (await T.run(() => document.querySelector('#app').dataset.sky)) === 'space' && !(await p.locator('.town-night, .town-wet').count()));
+  },
   async gammel(T, size, lang) {
     const old = JSON.parse(fs.readFileSync(path.join(__dirname, 'save-v1.json'), 'utf8')); old.lastSeen = Date.now() - 3 * 3600e3; old.settings.lang = lang;
     const p = await T.open({ size, lang, save: old }); await T.wait(600);
@@ -333,6 +370,8 @@ const TESTS = {
     const p = await T.open(); await T.start(); await T.chapter(6); const cdp = await T.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const fps = (scroll) => T.run((scroll) => new Promise((done) => { const t = [], el = document.querySelector('#town'); let l = performance.now(), k = 0; const f = (n) => { t.push(n - l); l = n; if (scroll && el) el.scrollLeft += k++ % 80 < 40 ? 9 : -9; if (t.length < 120) requestAnimationFrame(f); else { t.sort((a, b) => a - b); done({ midt: +t[60].toFixed(1), treg: +t[112].toFixed(1) }); } }; requestAnimationFrame(f); }), scroll);
     await T.wait(500); const town = await fps(true); T.ok('byen flyter', town.midt < 40, JSON.stringify(town));
+    // det tyngste byen kan by på: natt, regn og et påfunn samtidig
+    await T.chapter(3); await T.run(() => { const o = window.__ohio; o.sky('night'); o.sky('rain'); o.happen('rain'); }); await T.wait(1500); const wet = await fps(true); T.ok('natt, regn og påfunn flyter', wet.midt < 45, JSON.stringify(wet)); T.lines.push(`        natt, regn og påfunn ${wet.midt} ms per bilde`); await T.chapter(6);
     await T.run(() => window.__ohio.fight('mothership', 1.1)); await T.wait(2500); const war = await fps(false); T.ok('sjefskampen flyter', war.midt < 50, JSON.stringify(war)); T.lines.push(`        byen ${town.midt} ms per bilde, siste sjefskamp ${war.midt} ms (prosessor ×¼)`);
   },
 };
@@ -340,6 +379,7 @@ const RUNS = [
   ['skjermer', '375x548', 'nb'], ['skjermer', '390x664', 'en'], ['skjermer', '430x800', 'nb'], ['skjermer', '1280x800', 'nb'],
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
+  ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];
 const ALONE = [['ytelse']]; // måler fart, så den får maskinen for seg selv

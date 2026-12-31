@@ -228,6 +228,28 @@ export const sfx = {
   // flagget plantes i et nytt område, og fyrverkeri over byen
   flag() { tone(260, 0.16, { type: 'triangle', vol: 0.3, slide: -150 }); burst(0.07, { vol: 0.8, freq: 1500, q: 0.7 }); [784, 1175].forEach((f, i) => tone(f, 0.14, { type: 'square', vol: 0.1, delay: 0.09 + i * 0.09 })); sweep(0.3, { vol: 0.16, from: 1200, to: 3600, delay: 0.1 }); },
   firework(i = 0) { tone(560 + (i % 3) * 90, 0.36, { type: 'sine', vol: 0.07, slide: 1500, attack: 0.05 }); burst(0.32, { vol: 0.75, freq: 1500, q: 0.5, delay: 0.37 }); for (let k = 0; k < 7; k++) burst(0.03, { vol: 0.32, freq: 4600 + Math.random() * 3400, q: 2, delay: 0.46 + Math.random() * 0.45 }); },
+  // ----- påfunn i byen (happen.js) -----
+  hap(kind, n = 0) {
+    const up = Math.pow(1.0595, Math.min(n, 14));
+    switch (kind) {
+      case 'ufo': for (let i = 0; i < 7; i++) { tone(i % 2 ? 640 : 430, 0.17, { type: 'sine', vol: 0.15, slide: i % 2 ? -190 : 190, delay: i * 0.14 }); tone(i % 2 ? 1290 : 870, 0.17, { type: 'triangle', vol: 0.05, slide: i % 2 ? -380 : 380, delay: i * 0.14 }); } break;
+      case 'zap': burst(0.05, { vol: 0.7, freq: 4200, q: 2 }); tone(1180, 0.13, { type: 'square', vol: 0.12, slide: -760 }); break;
+      case 'crash': tone(980, 0.9, { type: 'sawtooth', vol: 0.11, slide: -820 }); tone(1460, 0.9, { type: 'triangle', vol: 0.1, slide: -1200 }); burst(0.5, { vol: 0.8, freq: 1300, q: 0.5, delay: 0.05 }); break;
+      case 'thief': for (let i = 0; i < 6; i++) tone(820 + (i % 3) * 170, 0.045, { type: 'square', vol: 0.1, slide: 160, delay: i * 0.065 }); break;
+      case 'ouch': burst(0.04, { vol: 0.8, freq: 1900, q: 1 }); tone((760 + n * 90), 0.15, { type: 'sawtooth', vol: 0.13, slide: -330 }); break;
+      case 'honk': tone(330 * up, 0.12, { type: 'sawtooth', vol: 0.17, slide: -60 * up }); tone(662 * up, 0.12, { type: 'square', vol: 0.07, slide: -110 * up }); break;
+      case 'fire': for (let i = 0; i < 9; i++) burst(0.03, { vol: 0.2 + Math.random() * 0.35, freq: 1500 + Math.random() * 3500, q: 2.5, delay: Math.random() * 0.7 }); sweep(0.8, { vol: 0.14, from: 500, to: 900, q: 0.7 }); break;
+      case 'splash': sweep(0.24, { vol: 0.5, from: 3400, to: 700, q: 0.8 }); tone(520 * up, 0.12, { type: 'sine', vol: 0.18, slide: 420 }); break;
+      case 'psss': sweep(0.38, { vol: 0.42, from: 6400, to: 3600, q: 1 }); tone(300, 0.07, { type: 'triangle', vol: 0.2, slide: -120 }); break;
+      case 'raspberry': for (let i = 0; i < 16; i++) tone(250 - i * 7 + (i % 2) * 26, 0.06, { type: 'sawtooth', vol: 0.13, slide: -30, delay: 0.05 + i * 0.055 }); burst(0.08, { vol: 1, freq: 2600, q: 0.6 }); break;
+      case 'thud': tone(170, 0.17, { type: 'triangle', vol: 0.36, slide: -100 }); burst(0.06, { vol: 0.7, freq: 850, q: 0.7 }); break;
+      case 'moleUp': tone(360, 0.08, { type: 'sine', vol: 0.16, slide: 330 }); break;
+      case 'bonk': burst(0.03, { vol: 0.9, freq: 2500, q: 1.4 }); tone(610 * up, 0.1, { type: 'triangle', vol: 0.28, slide: -260 }); tone(1240 * up, 0.17, { type: 'sine', vol: 0.13, delay: 0.04 }); break;
+      case 'catch': tone(784 * up, 0.06, { type: 'square', vol: 0.09 }); tone(1175 * up, 0.13, { type: 'triangle', vol: 0.17, delay: 0.045 }); break;
+      case 'win': [659, 784, 988, 1319].forEach((f, i) => tone(f, i === 3 ? 0.34 : 0.09, { type: 'square', vol: 0.1, delay: i * 0.075 })); tone(988, 0.34, { type: 'triangle', vol: 0.12, delay: 0.225 }); sparkle(6, 0.3); break;
+      default: [[392, 0.17], [370, 0.17], [330, 0.42]].forEach(([f, d], i) => tone(f, d, { type: 'triangle', vol: 0.18, slide: i === 2 ? -90 : -14, delay: i * 0.19 }));
+    }
+  },
   // ----- kamp -----
   hit() { noise(0.08, { vol: 0.3, freq: 1800 }); tone(180, 0.1, { type: 'sine', vol: 0.25, slide: -80 }); },
   shield() { tone(523, 0.3, { type: 'triangle', vol: 0.15, slide: 260 }); tone(784, 0.35, { type: 'triangle', vol: 0.12, slide: 390, delay: 0.04 }); sparkle(4, 0.12); },

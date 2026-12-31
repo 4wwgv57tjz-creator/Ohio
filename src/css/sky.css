@@ -1,0 +1,50 @@
+/* Døgn og vær over byen (sky.js). Bare gjennomsiktighet og flytting, så det går lett på mobil. */
+#app { isolation: isolate; }
+.sky-night { position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none; background: linear-gradient(180deg, #15123f 0%, #2a2366 34%, #54479c 54%, rgba(84, 71, 156, 0) 74%); transition: opacity 9s linear; }
+.sky-glow { position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none; background: linear-gradient(180deg, #6a5bb8 0%, #ff9a76 34%, #ffd08a 52%, rgba(255, 208, 138, 0) 72%); transition: opacity 7s linear; }
+#app:not([data-tab='base']) .sky-night, #app:not([data-tab='base']) .sky-glow { display: none; }
+#app[data-sky='night'] .sky-night { opacity: 1; }
+#app[data-sky='dusk'] .sky-glow, #app[data-sky='dawn'] .sky-glow { opacity: 0.95; }
+.bh-title .eyebrow { transition: color 3s; }
+#app[data-sky='night'] .bh-title .eyebrow, #app[data-sky='dusk'] .bh-title .eyebrow, #app[data-sky='dawn'] .bh-title .eyebrow { color: #fff; text-shadow: 0 1px 0 rgba(43, 35, 80, 0.75), 0 0 4px rgba(43, 35, 80, 0.5); }
+
+.sun, .moon { transition: transform 9s ease-in-out, opacity 7s; }
+#app[data-sky='dusk'] .sun { transform: translateY(calc(var(--stage-h) * 0.32)); }
+#app[data-sky='night'] .sun { transform: translateY(calc(var(--stage-h) * 0.62)); opacity: 0; }
+.moon { position: absolute; left: 58%; top: 12px; width: 46px; height: 46px; overflow: hidden; transform: translateY(-90px); background: #fdf6d8; border: 3px solid var(--ink); border-radius: 50%; opacity: 0; }
+.moon::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 30% 34%, #e6dcae 0 5px, transparent 6px), radial-gradient(circle at 66% 58%, #e6dcae 0 7px, transparent 8px), radial-gradient(circle at 36% 76%, #e6dcae 0 3px, transparent 4px); }
+#app[data-sky='night'] .moon { transform: none; opacity: 1; }
+.cloud { transition: opacity 6s; }
+#app[data-sky='night'] .cloud { opacity: 0.22; }
+.town-stars { position: absolute; inset: 0 0 45% 0; opacity: 0; transition: opacity 7s; background-image: radial-gradient(circle, #fff 0 1.3px, transparent 1.8px), radial-gradient(circle, #ffe9a8 0 1.6px, transparent 2.1px), radial-gradient(circle, #fff 0 1px, transparent 1.5px); background-size: 74px 58px, 118px 86px, 46px 66px; background-position: 12px 8px, 50px 30px, 4px 40px; }
+#app[data-sky='night'] .town-stars { opacity: 0.9; }
+
+/* bakken blir mørk, og det lyser fra vinduene */
+.town-night { position: absolute; inset: 0; z-index: 4; opacity: 0; pointer-events: none; background: linear-gradient(180deg, rgba(20, 14, 72, 0) 12%, rgba(20, 14, 72, 0.5) 52%); transition: opacity 8s linear; }
+#app[data-sky='night'] .town-night { opacity: 1; }
+#app[data-sky='dusk'] .town-night, #app[data-sky='dawn'] .town-night { opacity: 0.32; }
+.town-lights { position: absolute; left: 50%; bottom: 0; z-index: 4; width: 0; height: 0; opacity: 0; pointer-events: none; transition: opacity 6s; will-change: transform; }
+#app[data-sky='night'] .town-lights { opacity: 1; }
+#app[data-sky='dusk'] .town-lights { opacity: 0.5; }
+.town-lights i { position: absolute; left: calc(var(--px) * var(--z) * 1px); bottom: calc(var(--b) * var(--z) * 1px); width: calc(var(--s) * var(--z) * 1px); height: calc(var(--s) * var(--z) * 1px); margin: 0 0 calc(var(--s) * var(--z) * -0.5px) calc(var(--s) * var(--z) * -0.5px); border-radius: 50%; background: radial-gradient(circle, rgba(255, 233, 150, 0.72) 0, rgba(255, 205, 92, 0.34) 34%, rgba(255, 190, 80, 0) 70%); }
+.town-lights .fly { width: 6px; height: 6px; margin: 0; background: #f6ff9a; box-shadow: 0 0 6px 3px rgba(230, 255, 120, 0.55); animation: firefly var(--dur) ease-in-out infinite alternate; }
+@keyframes firefly { 0% { transform: translate(0, 0); opacity: 0.1; } 35% { opacity: 1; } 60% { transform: translate(26px, -22px); opacity: 0.15; } 100% { transform: translate(-18px, -34px); opacity: 1; } }
+
+/* regn, snø og regnbue */
+.town-wet { position: absolute; inset: 0; z-index: 4; overflow: hidden; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 2.5s, visibility 0s 2.5s; }
+.town-wet i { position: absolute; inset: -180px -100px -20px; display: none; }
+#app[data-wet='rain'] .town-wet, #app[data-wet='snow'] .town-wet { opacity: 1; visibility: visible; transition: opacity 2.5s; }
+#app[data-wet='rain'] .town-wet { background: linear-gradient(180deg, rgba(74, 88, 130, 0.34), rgba(74, 88, 130, 0.16)); }
+#app[data-wet='rain'] .town-wet i { display: block; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='180'%3E%3Cg stroke='%23e6f3ff' stroke-width='2.4' stroke-linecap='round' opacity='.85'%3E%3Cpath d='M14 8l-5 20M58 38l-5 20M34 86l-5 20M80 112l-5 20M12 140l-5 20M52 150l-5 20'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 90px 180px; animation: town-rain 0.62s linear infinite; }
+#app[data-wet='rain'] .town-wet i + i { opacity: 0.55; background-size: 60px 120px; animation: town-rain2 0.7s linear infinite; }
+@keyframes town-rain { to { transform: translate3d(-45px, 180px, 0); } }
+@keyframes town-rain2 { to { transform: translate3d(-30px, 120px, 0); } }
+#app[data-wet='snow'] .town-wet i { display: block; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='180'%3E%3Cg fill='%23fff' stroke='%239fb4d8' stroke-width='1'%3E%3Ccircle cx='16' cy='20' r='3.6'/%3E%3Ccircle cx='70' cy='44' r='2.8'/%3E%3Ccircle cx='104' cy='92' r='4'/%3E%3Ccircle cx='38' cy='104' r='3'/%3E%3Ccircle cx='82' cy='150' r='3.4'/%3E%3Ccircle cx='12' cy='160' r='2.6'/%3E%3C/g%3E%3C/svg%3E") 0 0 / 120px 180px; animation: town-snow 5.4s linear infinite; }
+#app[data-wet='snow'] .town-wet i + i { opacity: 0.7; background-size: 80px 120px; animation: town-snow2 5.2s linear infinite; }
+@keyframes town-snow { 50% { transform: translate3d(22px, 90px, 0); } 100% { transform: translate3d(0, 180px, 0); } }
+@keyframes town-snow2 { 50% { transform: translate3d(-16px, 60px, 0); } 100% { transform: translate3d(0, 120px, 0); } }
+#app[data-wet='rain'] .sun { opacity: 0.25; }
+.town-bow { position: absolute; left: 50%; bottom: calc(96px * var(--z)); width: calc(330px * var(--z)); height: calc(165px * var(--z)); margin-left: calc(-165px * var(--z)); overflow: hidden; opacity: 0; transition: opacity 3s; }
+.town-bow::before { content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 200%; border-radius: 50%; background: radial-gradient(closest-side, transparent 74%, rgba(155, 107, 255, 0.75) 74.5% 78.5%, rgba(86, 184, 255, 0.8) 79% 83%, rgba(110, 217, 122, 0.8) 83.5% 87.5%, rgba(255, 224, 102, 0.85) 88% 92%, rgba(255, 143, 74, 0.85) 92.5% 96%, rgba(255, 93, 93, 0.85) 96.5% 99.5%, transparent 100%); }
+#app[data-bow='1'] .town-bow { opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) { .town-wet i, .town-lights .fly { animation: none !important; } }

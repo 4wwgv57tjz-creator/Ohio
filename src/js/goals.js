@@ -44,6 +44,7 @@ export const MISSIONS = [
   { id: 'bub', w: 2.5, ico: 'coin', go: 'base', ok: (s) => sum(s.buildings) > 0, val: stat('bubbles'), make: (s, r) => steps(r, [[4, 4], [8, 6]]), text: { nb: 'Hent {n} mynter i byen', en: 'Collect {n} coins in town' } },
   { id: 'earn', w: 2, ico: 'coin', go: 'build', cash: true, ok: (s) => E.incomePerSec(s) > 5, val: (s) => s.totalEarned, make: (s, r) => { const [secs, gems] = pick(r, [[180, 5], [300, 7], [420, 9]]); return { n: neat(E.baseIncome(s) * E.incomeMult(s) * secs), gems }; }, text: { nb: 'Tjen {n}', en: 'Earn {n}' } },
   { id: 'event', w: 1.5, ico: 'info', go: 'base', ok: (s) => s.stats.playTime > 150, val: stat('events'), make: () => ({ n: 1, gems: 8 }), text: { nb: 'Hjelp en som roper utenfor basen', en: 'Help someone calling outside the base' } },
+  { id: 'happ', w: 2, ico: 'boom', go: 'base', ok: (s) => (s.stats.happ || 0) > 0, val: stat('happ'), make: (s, r) => steps(r, [[1, 5], [2, 9]]), one: { nb: 'Ordne opp i et påfunn i byen', en: 'Sort out a happening in town' }, text: { nb: 'Ordne opp i {n} påfunn i byen', en: 'Sort out {n} happenings in town' } },
   { id: 'greet', w: 1, ico: 'star', go: 'base', ok: () => true, val: stat('greets'), make: (s, r) => steps(r, [[3, 3], [6, 5]]), text: { nb: 'Hils på {n} innbyggere i byen', en: 'Say hi to {n} townsfolk' } },
   { id: 'crate', w: 1.5, ico: 'crate', go: 'shop', ok: (s) => cratesOwned(s) > 0, val: (s) => s.crates.opened, make: () => ({ n: 1, gems: 4 }), text: { nb: 'Åpne en skin-kasse', en: 'Open a skin crate' } },
   { id: 'school', w: 2, ico: 'medal', go: 'school', ok: (s) => DOCTRINES.some((d) => E.docLevel(s, d.id) < DOC_MAX && (s.medals || 0) >= docCost(E.docLevel(s, d.id))), val: stat('drills'), make: () => ({ n: 1, gems: 6 }), text: { nb: 'Lær noe nytt på Krigsskolen', en: 'Learn something new at the War School' } },
@@ -164,6 +165,10 @@ export const TROPHIES = [
   T('bub1', 0, 'coin', 30, stat('bubbles'), 'Myntplukker', 'Coin picker', 'Hent 30 mynter i byen', 'Collect 30 coins in town'),
   T('bub2', 2, 'coin', 600, stat('bubbles'), 'Ingen mynt er for liten', 'No coin too small', 'Hent 600 mynter i byen', 'Collect 600 coins in town'),
 
+  T('hap1', 0, 'boom', 5, stat('happ'), 'Alt under kontroll', 'All under control', 'Ordne opp i 5 påfunn i byen', 'Sort out 5 happenings in town'),
+  T('hap2', 1, 'boom', 40, stat('happ'), 'Nabovakt', 'Neighborhood watch', 'Ordne opp i 40 påfunn i byen', 'Sort out 40 happenings in town'),
+  T('hap3', 3, 'boom', 200, stat('happ'), 'Ingenting overrasker deg', 'Nothing surprises you', 'Ordne opp i 200 påfunn i byen', 'Sort out 200 happenings in town'),
+  T('cow', 1, 'star', 10, stat('hp_ufo'), 'Kuas beste venn', 'The cow\'s best friend', 'Stopp 10 UFO-er', 'Stop 10 UFOs'),
   T('rank1', 0, 'flag', RANKS[2].at, population, 'Bygda våkner', 'It takes a village', 'La byen din bli en landsby', 'Grow your town into a village'),
   T('rank2', 1, 'flag', RANKS[5].at, population, 'Nå er det kø', 'Now there is traffic', 'La byen din bli en ordentlig by', 'Grow your town into a real city'),
   T('rank3', 2, 'flag', RANKS[7].at, population, 'Boligkrise', 'Housing crisis', 'La byen din bli en metropol', 'Grow your town into a metropolis'),

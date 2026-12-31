@@ -19,6 +19,8 @@ import { bossArt, throwArt } from './bossart.js';
 import { sceneFor, sceneHTML, weatherFor, propArt, townFar, townSky } from './scenery.js';
 import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf, paperBoxSVG } from './town.js';
 import { createField } from './battlefx.js';
+import { createHappen, HAPPENINGS } from './happen.js';
+import { createSky, SKY_SAY } from './sky.js';
 import * as G from './goals.js';
 import { trophyArt } from './trophyart.js';
 import * as NEWS from './news.js';
@@ -121,6 +123,7 @@ const bossChip = (r) => { const b = bossOf(r.id); return b ? `<span class="boss-
 function buildShell() {
   const tabs = [['base', 'base'], ['build', 'build'], ['army', 'army'], ['map', 'map'], ['shop', 'shop'], ['top', 'trophy']];
   $('#app').innerHTML = `
+  <div class="sky-night"></div><div class="sky-glow"></div>
   <header class="hud">
     <div class="hud-card">
       <button class="hud-money" type="button" data-action="tab" data-tab="build">${ico('coin')}<span id="hud-money">$0</span><span id="hud-income">+$0/s</span></button>
@@ -150,8 +153,12 @@ function applyTheme() {
   for (const [k, v] of Object.entries(era.theme)) app.style.setProperty('--' + k, v);
   app.classList.toggle('space', !!era.space);
   document.documentElement.style.setProperty('--sky1', era.theme.sky1);
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', era.theme.sky1);
+  sky.apply();
+  barColor();
+}
+// fargen på statuslinja følger himmelen, også om natta
+function barColor() {
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tab === 'base' && sky.night() && !$('#app').classList.contains('space') ? '#15123f' : ERAS[S ? S.era : 0].theme.sky1);
 }
 
 function applySkins() {
@@ -195,6 +202,8 @@ function setTab(name) {
   if (name === 'map' && tab !== 'map' && S) mapEra = S.era; // kartet åpner alltid på kapittelet du er i
   if (name === 'base' && tab !== 'base') { town.off = 0; town.sel = ''; } // basen åpner alltid ved hovedkvarteret
   tab = name;
+  $('#app').dataset.tab = name;
+  barColor();
   $$('.tabbar [data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
   $$('.screen').forEach((s) => { s.hidden = s.id !== 'scr-' + name; });
   if (name === 'build') S.seenBuild = S.era;
@@ -538,7 +547,7 @@ function townHTML(era) {
   const first = seen && town.plots.find((p) => p.copies && !seen[p.id]); // en helt ny bygning: flytt byen så den synes
   if (first) town.show = first.x; // vis det nye bygget
   const html = `<div class="stage-wrap"><div class="stage ${era.space ? 'space' : ''}" id="stage">
-    <div class="town-sky">${era.space ? `<div class="stars"></div><div class="stars s2"></div>${townSky(S.era)}` : '<div class="sun"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>'}</div>
+    <div class="town-sky">${era.space ? `<div class="stars"></div><div class="stars s2"></div>${townSky(S.era)}` : '<div class="town-stars"></div><div class="sun"></div><div class="moon"></div><div class="town-bow"></div><div class="cloud c1"></div><div class="cloud c2"></div><div class="cloud c3"></div>'}</div>
     <div class="town-far" id="town-far" style="--far:url(&quot;data:image/svg+xml,${encodeURIComponent(townFar(S.era))}&quot;)"><i></i><i></i><i></i><i></i></div>
     <div class="town" id="town"><div class="town-world" id="town-world" style="--w:${town.half * 2}">
       ${landSVG(S.era, town.half, S.name, { hi: t('town_hi'), bye: t('town_bye') })}
@@ -550,6 +559,7 @@ function townHTML(era) {
       <div id="town-bubs">${Object.keys(town.bubs).map(bubHTML).join('')}</div>
     </div></div>
     <div class="road-parade" id="parade" aria-hidden="true">${roadParadeHTML()}</div>
+    ${era.space ? '' : `<div class="town-night"></div><div class="town-lights" id="town-lights">${lightsHTML()}</div><div class="town-wet"><i></i><i></i></div>`}
     <div class="village-sign" id="village-sign">${signHTML()}</div>
     <div class="stage-row"><span id="daily-slot">${dailyBtnHTML()}</span><span id="goals-slot">${goalsBtnHTML()}</span><span class="ev-buffs" id="ev-buffs">${evBuffsHTML()}</span></div>
     <div id="ev-spot">${eventSpotHTML()}</div>
@@ -563,6 +573,13 @@ function townHTML(era) {
   town.seenKey = S.era + ':' + S.prestige;
   town.seen = Object.fromEntries(town.plots.map((p) => [p.id, p.copies]));
   return html;
+}
+// Om natta lyser det fra husene du eier, og ildfluene kommer fram
+function lightsHTML() {
+  const own = town.plots.filter((p) => p.kind === 'own');
+  const glow = (px, b, s) => `<i style="--px:${px};--b:${b};--s:${s}"></i>`;
+  return glow(0, 92, 120) + own.map((p) => glow(p.x, 84, 104)).join('') +
+    Array.from({ length: 7 }, (_, i) => `<i class="fly" style="--px:${Math.round((i - 3) * 74 + (i * 37) % 30)};--b:${58 + (i * 29) % 46};--dur:${(2.6 + (i * 0.7) % 2).toFixed(1)}s"></i>`).join('');
 }
 // Troppene marsjerer langs veien. De flyttes for hvert bilde, så de følger byen når man sveiper.
 function roadParadeHTML() {
@@ -587,6 +604,8 @@ function syncTown() {
   town.off = el.scrollLeft - (town.half * town.z - town.vw / 2);
   const far = $('#town-far');
   if (far) far.style.transform = `translate3d(${(-town.off * 0.28).toFixed(1)}px,0,0)`;
+  const lights = $('#town-lights');
+  if (lights) lights.style.transform = `translate3d(${(-town.off).toFixed(1)}px,0,0)`;
   const edge = { '-1': el.scrollLeft > 12, 1: el.scrollLeft < el.scrollWidth - el.clientWidth - 12 };
   $$('.town-nav').forEach((b) => {
     const dir = Number(b.dataset.dir);
@@ -768,10 +787,59 @@ function renderBase() {
     <div id="tap-card-wrap">${tapCardHTML()}</div>
   </div>`;
   setupTown();
+  happen.attach();
   if (town.sel && plotOf(town.sel)) openTownPanel(town.sel); else town.sel = '';
   const hq = $('#hq');
   hq.addEventListener('pointerdown', onTap);
   hq.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } });
+}
+
+// ---------------- PÅFUNN I BYEN ----------------
+// UFO, vaskebjørn, gullgås, brann … (se happen.js). De teller bare ned mens man faktisk står på basen.
+const sky = createSky({ app: () => $('#app'), space: () => !S || !!ERAS[S.era].space, snowy: () => S.era === 2 || (S.era === 4 && Math.random() < 0.5), changed: () => barColor(), say: (k) => { if (S && S.tut >= 5 && tab === 'base' && !modalCount) genSay(L(voice(S.general, 'sky_' + k) || SKY_SAY[k][Math.floor(Math.random() * SKY_SAY[k].length)]), 3800, true); } });
+const darkSky = () => !!ERAS[S.era].space || sky.night();
+const happen = createHappen({
+  stage: () => $('#stage'),
+  view: () => ({ z: town.z, off: town.off, vw: town.vw }),
+  ctx: () => ({ era: S.era, space: !!ERAS[S.era].space, dark: darkSky() }),
+  plots: () => town.plots.filter((p) => p.kind === 'own'),
+  scrollTo: (px) => scrollTown(px * town.z),
+  lang: getLang,
+  sfx,
+  base: () => Math.max(20, E.baseIncome(S) * 24 + E.tapValue(S) * 10),
+  tapped: (e) => { hpTap = { x: e.clientX, y: e.clientY, at: performance.now() }; unlockAudio(); lastTapAt = performance.now(); if (S.settings.vibrate) buzz(12); },
+  pay(v, x, y, big) {
+    const p = stagePoint(x, y);
+    S.money += v; S.totalEarned += v;
+    floatText(p.x, p.y - 12, '+' + money(v), big ? 'ft-crit' : 'ft-money');
+    coinsToHud(p.x, p.y, big ? 9 : 2);
+    updateHUD();
+    return v;
+  },
+  gems(n, x, y) { const p = stagePoint(x, y); S.gems += n; floatText(p.x, p.y - 40, '+' + n + ' 💎', 'ft-money big'); coinsToHud(p.x, p.y, Math.min(6, n), 'gem'); updateHUD(); },
+  crate(x, y) { const p = stagePoint(x, y); C.addCrate(S, 'wood'); floatText(p.x, p.y - 40, '+1 📦', 'ft-money big'); toast(t('hp_crate'), 'gold'); },
+  done(id, win) {
+    if (win) { S.stats.happ = (S.stats.happ || 0) + 1; S.stats['hp_' + id] = (S.stats['hp_' + id] || 0) + 1; genReact('jump'); }
+    persist(); checkGoals();
+  },
+});
+// Trykket på et påfunn skal ikke også åpne huset bak når figuren er borte før fingeren løftes
+let hpTap = null;
+document.addEventListener('click', (e) => {
+  if (!hpTap || !e.detail || performance.now() - hpTap.at > 700 || Math.hypot(e.clientX - hpTap.x, e.clientY - hpTap.y) > 26) return;
+  hpTap = null; e.stopPropagation(); e.preventDefault();
+}, true);
+const stagePoint = (x, y) => { const r = $('#stage')?.getBoundingClientRect() || { left: 0, top: 0 }; return { x: r.left + x, y: r.top + y }; };
+let hpWait = 18 + Math.random() * 10; // sekunder på basen til neste påfunn
+function runHappen(dt) {
+  const calm = tab === 'base' && !modalCount && !document.hidden && !$('.battle');
+  if (calm) sky.tick(dt);
+  if (happen.active()) { if (calm) happen.tick(dt); else { happen.stop(); hpWait = Math.max(hpWait, 14); } return; }
+  if (!calm || NOAUTO || S.tut < 5 || reducedMotion()) return;
+  hpWait -= dt;
+  if (hpWait > 0) return;
+  hpWait = 48 + Math.random() * 34;
+  happen.start();
 }
 
 // ---------------- OPPDRAG OG TROFEER ----------------
@@ -3763,6 +3831,7 @@ const DEV_SOUNDS = [
   ['Sjefene', [...Object.values(BOSSES).map((b) => 'roar:' + b.id), 'toss', 'whistle', 'launch']],
   ['Kasser', ['crateShake', 'crateOpen', 'reveal:0', 'reveal:1', 'reveal:2', 'reveal:3', 'reveal:4', 'equip', 'swish', 'crate']],
   ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire', 'bubble:1', 'build', 'rankUp', 'paper', 'buyTick:1', 'buyTick:20', 'goalReady', 'goalClaim', 'trophy']],
+  ['Påfunn', ['ufo', 'zap', 'crash', 'thief', 'ouch', 'honk', 'fire', 'splash', 'psss', 'raspberry', 'thud', 'moleUp', 'bonk', 'catch', 'win', 'lose'].map((k) => 'hap:' + k)],
   ['Grensesnitt', ['click', 'tab', 'pop', 'whoosh', 'buy', 'recruit', 'coin', 'nope', 'milestone', 'warn']],
 ];
 const soundLabel = (k) => { const [a, b] = k.split(':'); return a === 'gun' ? (b === 'foe' ? 'Fiende' : L(UNIT_BY_ID[b].name)) : b ? `${a} ${b}` : a; };
@@ -3791,6 +3860,8 @@ function devPanelHTML() {
     ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
     ${sec('Kapittel', ERAS.map((e, i) => btn('era', `${i + 1}. ${esc(L(e.name))}`, ` data-n="${i}"`)).join('') + btn('winall1', 'Ta alle unntatt én') + btn('finishera', 'Fullfør kapittelet') + btn('prestige', 'Klar for prestisje') + btn('prestigeplus', 'Prestisje +1'))}
     ${sec('Basen', `<select id="dev-ev" class="dev-select" aria-label="Hendelse">${EV.EVENTS.map((x) => `<option value="${x.id}">${esc(L(x.title))}</option>`).join('')}</select>` + btn('event', 'Start hendelsen') + btn('eventrnd', 'Tilfeldig hendelse') + btn('daily', 'Daglig bonus igjen') + btn('daily7', 'Dag 7 i dag') + btn('crate', 'Forsyningskasse') + btn('quip', 'Generalen sier noe') + btn('combo', 'Kombo ×3') + btn('crit', 'Neste trykk: kritisk') + btn('mega', 'Neste trykk: mega') + btn('away1', 'Borte i 1 time') + btn('away8', 'Borte i 8 timer') + btn('goalsdone', 'Oppdragene er klare') + btn('trophies', 'Alle trofeer'))}
+    ${sec('Påfunn i byen', HAPPENINGS.map((x) => btn('happen', esc(L(x.name)), ` data-h="${x.id}"`)).join(''))}
+    ${sec('Døgn og vær', [['day', 'Dag'], ['dusk', 'Solnedgang'], ['night', 'Natt'], ['rain', 'Regn'], ['snow', 'Snø'], ['bow', 'Regnbue'], ['dry', 'Opphold']].map(([k, n]) => btn('sky', n, ` data-k="${k}"`)).join(''))}
     ${sec('Generaler', C.GENERALS.map((g) => btn('gen', esc(L(g.name)), ` data-g="${g.id}"`)).join(''))}
     ${sec('Reklame', btn('adinter', 'Vis mellomreklame') + btn('adreward', 'Vis belønningsreklame') + btn('adfree', S.adFree ? 'Reklamefri: på' : 'Reklamefri: av') + btn('adreset', 'Nullstill reklametidtakere'))}
     <div class="dev-sec"><b>Lyd</b><div class="dev-audio"><span>Status: <b id="dev-astate">${audioState()}</b></span><span class="dev-meter"><i id="dev-level"></i></span>${btn('unlock', 'Lås opp lyd')}</div>
@@ -3924,6 +3995,8 @@ function devAction(id, btn) {
     case 'daily': S.daily = { ...S.daily, last: D.prevDay(new Date()) }; refreshDailyBtn(); break;
     case 'daily7': S.daily = { last: D.prevDay(new Date()), streak: 6, total: S.daily.total || 0 }; refreshDailyBtn(); close = true; setTimeout(openDaily, 150); break;
     case 'crate': nextCrate = 0; close = true; break;
+    case 'happen': { const hid = btn.dataset.h; close = true; setTab('base'); setTimeout(() => happen.start(hid), 250); break; }
+    case 'sky': { const k = btn.dataset.k; close = true; setTab('base'); if (k === 'rain' || k === 'snow') sky.setWet(k, 40); else if (k === 'bow') sky.bow(); else if (k === 'dry') sky.setWet(''); else sky.set(k); break; }
     case 'quip': nextQuip = 0; close = true; setTab('base'); setTimeout(() => maybeQuip(performance.now()), 200); break;
     case 'combo': close = true; setTab('base'); setTimeout(() => { combo = 120; lastTapAt = performance.now() + 2500; updateCombo(); }, 150); break;
     case 'crit': devCrit = 1; close = true; setTab('base'); toast('Trykk på hovedkvarteret'); break;
@@ -4258,6 +4331,7 @@ function frame(now) {
     liveAcc += dt; saveAcc += dt; badgeAcc += dt;
     if (liveAcc >= 0.12) { liveAcc = 0; updateLive(); }
     if (tab === 'base' && !modalCount) moveParade(now);
+    runHappen(dt);
     if (combo > 0 && now - lastTapAt > E.COMBO_GAP) {
       combo = Math.max(0, combo - dt * Math.max(14, combo * 1.6));
       if (combo < 1) combo = 0;
@@ -4614,6 +4688,9 @@ function boot(hotData) {
       era: (e) => { for (let i = 0; i < e; i++) regionsOfEra(i).forEach((r) => { S.conquered[r.id] = true; }); S.era = e; S.tut = 9; applyTheme(); viewBox = null; selected = null; renderTab(); updateTutorial(); },
       offline: (secs) => { S.lastSeen = Date.now() - secs * 1000; checkOffline(); },
       crate: () => { nextCrate = 0; },
+      happen: (id, speed) => happen.start(id, speed),
+      happening: () => happen.info(),
+      sky: (id) => { if (id === 'rain' || id === 'snow') sky.setWet(id, 40); else if (id === 'bow') sky.bow(); else if (id === 'dry') sky.setWet(''); else if (id) sky.set(id); return [sky.phase(), sky.wet()]; },
       gems: (n) => { S.gems += n; updateHUD(); },
       social: () => social(),
       playtime: (secs) => { S.stats.playTime = secs; },
