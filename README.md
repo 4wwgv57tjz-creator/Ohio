@@ -405,7 +405,7 @@ npm run maps         # lager src/js/mapdata.js på nytt
 npm run sim          # balanserer spillet på nytt og skriver src/js/balance.js
 CHECK=1 npm run sim  # beholder tallene og viser hvor lang tid hvert område tar
 npm test             # regeltester uten nettleser (ett sekund)
-npm run test:play    # spiller gjennom spillet i en ekte nettleser (et drøyt minutt)
+npm run test:play    # spiller gjennom spillet i en ekte nettleser (tre–fire minutter)
 ```
 
 **Tester.** `npm test` sjekker reglene: at norsk og engelsk har de samme tekstene, at hvert område har en overskrift, at
