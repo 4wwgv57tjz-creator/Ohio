@@ -250,6 +250,26 @@ export const sfx = {
       default: [[392, 0.17], [370, 0.17], [330, 0.42]].forEach(([f, d], i) => tone(f, d, { type: 'triangle', vol: 0.18, slide: i === 2 ? -90 : -14, delay: i * 0.19 }));
     }
   },
+  // ----- kjæledyrene (petui.js) -----
+  pet(id) {
+    const r = 0.95 + Math.random() * 0.1;
+    switch (id) {
+      case 'corndog': [0, 0.14].forEach((d) => { tone(520 * r, 0.085, { type: 'square', vol: 0.15, slide: -230, delay: d }); burst(0.05, { vol: 0.4, freq: 900, q: 0.9, delay: d }); }); break;
+      case 'goose': [0, 0.13].forEach((d) => tone(640 * r, 0.1, { type: 'sawtooth', vol: 0.14, slide: -130, delay: d })); break;
+      case 'eagle': tone(1480 * r, 0.3, { type: 'sawtooth', vol: 0.08, slide: -720 }); tone(1530 * r, 0.3, { type: 'square', vol: 0.05, slide: -740 }); break;
+      case 'walrus': tone(170 * r, 0.32, { type: 'sawtooth', vol: 0.18, slide: -55 }); tone(340 * r, 0.22, { type: 'square', vol: 0.06, slide: -90 }); break;
+      case 'toucan': [0, 0.09, 0.18].forEach((d, i) => tone((760 + i * 70) * r, 0.06, { type: 'square', vol: 0.12, slide: -270, delay: d })); break;
+      case 'penguin': [0, 0.11].forEach((d) => tone(1240 * r, 0.085, { type: 'triangle', vol: 0.26, slide: 350, delay: d })); break;
+      case 'glorp': tone(240 * r, 0.17, { type: 'sine', vol: 0.4, slide: 430 }); tone(300 * r, 0.15, { type: 'sine', vol: 0.34, slide: 520, delay: 0.14 }); break;
+      case 'zorgon': tone(900 * r, 0.2, { type: 'square', vol: 0.08, slide: -620 }); tone(450 * r, 0.27, { type: 'sine', vol: 0.26, slide: 520, delay: 0.1 }); break;
+      case 'jerv': tone(210 * r, 0.24, { type: 'sawtooth', vol: 0.17, slide: 95 }); burst(0.18, { vol: 0.3, freq: 520, q: 0.8 }); break;
+      case 'raccoon': [0, 0.06, 0.12, 0.18].forEach((d, i) => tone((1100 + (i % 2) * 260) * r, 0.045, { type: 'square', vol: 0.09, slide: -150, delay: d })); break;
+      case 'calf': tone(300 * r, 0.42, { type: 'sawtooth', vol: 0.13, slide: -75, attack: 0.05 }); tone(305 * r, 0.42, { type: 'triangle', vol: 0.16, slide: -75, attack: 0.05 }); break;
+      default: tone(520 * r, 0.3, { type: 'sine', vol: 0.3, slide: 65, attack: 0.04 }); // kapybaraen: ett rolig pip
+    }
+  },
+  munch() { [0, 0.075, 0.15].forEach((d) => burst(0.035, { vol: 0.62, freq: 1700 + Math.random() * 800, q: 1.1, delay: d })); },
+  petUp() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i === 3 ? 0.34 : 0.1, { type: 'square', vol: 0.11, delay: i * 0.08 })); sparkle(7, 0.3); },
   // ----- «Michigan angriper!» (raid.js) -----
   raid(kind, n = 0) {
     const r = 0.94 + Math.random() * 0.12;

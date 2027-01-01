@@ -22,6 +22,9 @@ import { createField } from './battlefx.js';
 import { createHappen, HAPPENINGS } from './happen.js';
 import { createSky, SKY_SAY } from './sky.js';
 import { openRaid, raidText } from './raid.js';
+import * as PT from './pets.js';
+import { petArt } from './petart.js';
+import { createPets, petAmmo } from './petui.js';
 import { GOAL as RAID_GOAL, waveSeconds } from './raidsim.js';
 import { cannonArt, RAID_ART } from './raidart.js';
 import { RAID_SAY } from './raidtext.js';
@@ -562,6 +565,7 @@ function townHTML(era) {
       <span id="paper-slot">${paperBoxHTML()}</span>
       <span id="cannon-slot">${cannonHTML()}</span>
       <div class="townsfolk" id="townsfolk">${townsfolkHTML()}</div>
+      <div class="petsfolk" id="petsfolk">${pets.walkersHTML()}</div>
       <div class="hq-spot" id="stage-extras">${stageExtrasHTML()}</div>
       <div id="town-bubs">${Object.keys(town.bubs).map(bubHTML).join('')}</div>
     </div></div>
@@ -789,6 +793,7 @@ function renderBase() {
   ${townHTML(era)}
   <div class="pad stack">
     <div class="card target-card" id="target-card">${targetCardHTML()}</div>
+    <div id="pet-strip">${pets.stripHTML()}</div>
     ${S.tut >= 5 ? `<div class="card pu-card" id="pu-card">${puCardHTML()}</div>` : ''}
     ${S.tut >= 5 ? `<div id="boost-wrap">${boostCardHTML()}</div>` : ''}
     <div id="tap-card-wrap">${tapCardHTML()}</div>
@@ -796,7 +801,8 @@ function renderBase() {
   setupTown();
   happen.attach();
   if (raidOn) showAlarm();
-  if (town.sel && plotOf(town.sel)) openTownPanel(town.sel); else town.sel = '';
+  const petSel = pets.openId();
+  if (petSel) pets.panel(petSel); else if (town.sel && plotOf(town.sel)) openTownPanel(town.sel); else town.sel = '';
   const hq = $('#hq');
   hq.addEventListener('pointerdown', onTap);
   hq.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(e); } });
@@ -814,7 +820,7 @@ const happen = createHappen({
   scrollTo: (px) => scrollTown(px * town.z),
   lang: getLang,
   sfx,
-  base: () => Math.max(20, E.baseIncome(S) * 24 + E.tapValue(S) * 10),
+  base: () => Math.max(20, E.baseIncome(S) * 24 + E.tapValue(S) * 10) * (1 + PT.petBonus(S, 'happ')),
   tapped: (e) => { hpTap = { x: e.clientX, y: e.clientY, at: performance.now() }; unlockAudio(); lastTapAt = performance.now(); if (S.settings.vibrate) buzz(12); },
   pay(v, x, y, big) {
     const p = stagePoint(x, y);
@@ -827,7 +833,7 @@ const happen = createHappen({
   gems(n, x, y) { const p = stagePoint(x, y); S.gems += n; floatText(p.x, p.y - 40, '+' + n + ' 💎', 'ft-money big'); coinsToHud(p.x, p.y, Math.min(6, n), 'gem'); updateHUD(); },
   crate(x, y) { const p = stagePoint(x, y); C.addCrate(S, 'wood'); floatText(p.x, p.y - 40, '+1 📦', 'ft-money big'); toast(t('hp_crate'), 'gold'); },
   done(id, win) {
-    if (win) { S.stats.happ = (S.stats.happ || 0) + 1; S.stats['hp_' + id] = (S.stats['hp_' + id] || 0) + 1; genReact('jump'); }
+    if (win) { S.stats.happ = (S.stats.happ || 0) + 1; S.stats['hp_' + id] = (S.stats['hp_' + id] || 0) + 1; genReact('jump'); if (PT.addTreats(S, 1)) pets.strip(); }
     persist(); checkGoals();
   },
 });
@@ -835,7 +841,7 @@ const happen = createHappen({
 let hpTap = null;
 document.addEventListener('click', (e) => {
   // et bomtrykk mens noe skjer skal ikke åpne huset, avisa eller kanonen bak: et vindu ville avbrutt hele påfunnet
-  if (e.detail && happen.active() && e.target.closest?.('[data-action="spot"],[data-action="paper"],[data-action="cannon"]')) { hpTap = null; e.stopPropagation(); e.preventDefault(); return; }
+  if (e.detail && happen.active() && e.target.closest?.('[data-action="spot"],[data-action="paper"],[data-action="cannon"],[data-action="pet"]')) { hpTap = null; e.stopPropagation(); e.preventDefault(); return; }
   if (!hpTap || !e.detail || performance.now() - hpTap.at > 700 || Math.hypot(e.clientX - hpTap.x, e.clientY - hpTap.y) > 26) return;
   hpTap = null; e.stopPropagation(); e.preventDefault();
 }, true);
@@ -845,6 +851,7 @@ function runHappen(dt) {
   const calm = tab === 'base' && !modalCount && !document.hidden && !$('.battle');
   if (calm) sky.tick(dt);
   runRaid(dt, calm);
+  if (!NOAUTO) pets.tick(dt, calm && !happen.active() && !raidOn && !town.sel && S.tut >= 5);
   if (happen.active()) { if (calm) happen.tick(dt); else { happen.stop(); hpWait = Math.max(hpWait, 14); } return; }
   if (!calm || NOAUTO || S.tut < 5 || reducedMotion() || raidOn) return;
   hpWait -= dt;
@@ -852,6 +859,15 @@ function runHappen(dt) {
   hpWait = 48 + Math.random() * 34;
   happen.start();
 }
+
+// ---------------- KJÆLEDYR ----------------
+// Dyrene går i byen, kan klappes og mates, og favoritten hjelper til i kamp. Skjermdelen er i petui.js.
+const pets = createPets({
+  $, $$, L, esc, ico, sfx, state: () => S, modal: openModal, closeModal: () => closeModal(), toast, persist, hud: updateHUD, goals: () => checkGoals(), reduced: () => reducedMotion(), hush: hushToasts,
+  vib: (n) => { if (S.settings.vibrate) buzz(n); }, unlock: unlockAudio, plots: () => town.plots, lastTap: () => lastTapAt, fx: () => $('#fx'),
+  redraw: () => { if (tab === 'base' && !$('.battle')) renderTab(); }, noGems: () => toast(t('not_enough_gems')),
+  sel: () => town.sel, setSel: (v) => { town.sel = v; $$('.spot.sel').forEach((x) => x.classList.remove('sel')); },
+});
 
 // ---------------- MICHIGAN ANGRIPER ----------------
 // Hvert sjuende minutt eller så kommer jervene fra Michigan for å ta maisen. Da ringer alarmen, og man kan forsvare byen med
@@ -908,9 +924,9 @@ function startRaid(practice) {
   const own = BUILDINGS.filter((b) => S.buildings[b.id] > 0).slice(-4).map((b) => A.buildingArt(b.id)), town4 = [own[0] || '', own[2] || '', A.hq(era.hq), own[1] || '', own[3] || ''];
   const first = !S.raid.n; let sum = 0;
   raid = openRaid({
-    root: $('#overlay-root'), region: r, era: S.era, space: !!era.space, reduced: reducedMotion(), lang: getLang(), gen: S.general, body: A.mascot('happy'), face: (m) => miniGeneral(m === 'win' ? 'happy' : 'sad'), town: town4, ico, sfx, practice, first,
+    root: $('#overlay-root'), region: r, era: S.era, space: !!era.space, reduced: reducedMotion(), lang: getLang(), gen: S.general, body: A.mascot('happy'), pet: PT.petLevel(S, S.pet) ? petArt(S.pet, PT.petLevel(S, S.pet)) : '', face: (m) => miniGeneral(m === 'win' ? 'happy' : 'sad'), town: town4, ico, sfx, practice, first,
     vib: (n) => { if (S.settings.vibrate) buzz(n); },
-    pay(share, wave, rich) { const v = base * waveSeconds(wave) * share * (practice ? 1 : 3) * (1 + 0.4 * rich); S.money += v; S.totalEarned += v; sum += v; return '+' + money(v); },
+    pay(share, wave, rich) { const v = base * waveSeconds(wave) * share * (practice ? 1 : 3) * (1 + 0.4 * rich) * (1 + PT.petBonus(S, 'raid')); S.money += v; S.totalEarned += v; sum += v; return '+' + money(v); },
     total: () => money(sum),
     music: () => music(),
     video: M.adsEnabled() ? (go) => watchAd('raid', go) : null,
@@ -920,6 +936,8 @@ function startRaid(practice) {
       S.stats.raidWaves = (S.stats.raidWaves || 0) + res.waves; S.stats.raidKills = (S.stats.raidKills || 0) + res.kills;
       for (const [w, n, crate] of RAID_PRIZES) if (w > old && w <= res.waves) { S.gems += n; lines.push(`${raidTx('wave', { n: w })}: ${ico('gem')}+${n}`); if (crate) { C.addCrate(S, crate); lines.push(`${ico('crate')} ${esc(L(C.CRATE_BY_ID[crate].name))}`); } }
       if (res.won && !practice) { S.gems += 5; lines.push(`${ico('gem')}+5`); }
+      const tr = PT.addTreats(S, Math.min(8, Math.ceil(res.waves / 2)));
+      if (tr) lines.push(`${ico('treat')}+${tr}`);
       persist();
       return { record: res.waves > old && res.waves > 0, lines };
     },
@@ -979,11 +997,11 @@ function checkGoals() {
   const ready = G.latchMissions(S);
   if (ready.length) {
     sfx.goalReady();
-    if (tab !== 'base' || modalCount) toast(t('goal_ready', { x: G.missionText(S, ready[0], getLang(), fmt, money) }), 'gold');
+    if ((tab !== 'base' || modalCount) && !$('.modal.quiet')) toast(t('goal_ready', { x: G.missionText(S, ready[0], getLang(), fmt, money) }), 'gold');
   }
-  const fresh = G.checkTrophies(S), show = [...heldTrophies, ...fresh];
-  heldTrophies = [];
-  if (show.length) trophyToast(show);
+  const fresh = G.checkTrophies(S);
+  heldTrophies = [...heldTrophies, ...fresh];
+  if (heldTrophies.length && !$('.modal.quiet')) { const show = heldTrophies; heldTrophies = []; trophyToast(show); } // vent til slike vinduer er lukket
   if (ready.length || fresh.length) { updateHUD(); persist(); }
   if ($('.goals-modal') && goalsTab === 'missions') refreshGoalsModal();
 }
@@ -1501,16 +1519,16 @@ function doBuy(kind, id, btn, rep = 0) {
 const hold = { on: false, kind: '', id: '', btn: null, n: 0, total: 0, timer: 0, x: 0, y: 0, end: 0 };
 let quickBuys = 0, lastBuyAt = 0;
 function holdStart(e) {
-  const btn = e.target.closest && e.target.closest('.buy-btn[data-action="buy"]');
+  const btn = e.target.closest && e.target.closest('.buy-btn[data-action="buy"], .pet-feed');
   holdStop();
   if (!btn || e.button > 0) return;
-  Object.assign(hold, { on: true, kind: btn.dataset.kind, id: btn.dataset.id, btn, n: 0, total: 0, x: e.clientX, y: e.clientY });
+  Object.assign(hold, { on: true, kind: btn.dataset.kind || 'pet', id: btn.dataset.id, btn, n: 0, total: 0, x: e.clientX, y: e.clientY });
   hold.timer = setTimeout(holdTick, 360);
   e.target.addEventListener('touchend', holdStop, { once: true }); // kommer alltid fram, også om knappen skulle forsvinne
 }
 function holdTick() {
   if (!hold.on || !hold.btn.isConnected) { holdStop(); return; }
-  const got = doBuy(hold.kind, hold.id, hold.btn, ++hold.n);
+  const pet = hold.kind === 'pet', got = pet ? (++hold.n, pets.feed(hold.id, true)) : doBuy(hold.kind, hold.id, hold.btn, ++hold.n);
   if (!got) { hold.n--; if (hold.n) sfx.nope(); holdStop(); return; }
   hold.total += got;
   hold.btn.classList.add('holding');
@@ -1518,7 +1536,7 @@ function holdTick() {
   let b = $('#hold-n');
   if (!b && fx) { b = document.createElement('div'); b.id = 'hold-n'; fx.appendChild(b); }
   if (b) { b.style.left = r.left + r.width / 2 + 'px'; b.style.top = r.top - 4 + 'px'; b.textContent = '+' + fmt(hold.total); }
-  hold.timer = setTimeout(holdTick, Math.max(55, 200 - hold.n * 10));
+  hold.timer = setTimeout(holdTick, pet ? 170 : Math.max(55, 200 - hold.n * 10));
 }
 function holdStop() {
   if (!hold.on) return;
@@ -1528,9 +1546,10 @@ function holdStop() {
   if (!hold.n) return;
   hold.n = 0;
   hold.end = performance.now();
-  S.flags.holdTip = 1; // kan det allerede
+  if (hold.kind !== 'pet') S.flags.holdTip = 1; // kan det allerede
   const b = $('#hold-n');
   if (b) { b.id = ''; b.className = 'hold-n out'; setTimeout(() => b.remove(), 500); }
+  if (hold.kind === 'pet') { pets.held(); checkGoals(); return; }
   refreshCard(hold.kind, hold.id);
   updateBadges(); updateTutorial(); persist();
 }
@@ -2376,6 +2395,7 @@ function showBattle(r, prep) {
     for (const q of prep.squads) if (prep.plan[q.key] === l) m.set(q.unit, (m.get(q.unit) || 0) + q.count);
     return [...m].slice(0, 3).map(([id, n]) => ({ id, n, svg: A.unitArt(id, 'me'), cls: UNIT_BY_ID[id].cls, shot: SHOT[id], size: UNIT_SIZE[id], fx: armyFx }));
   });
+  const petL = PT.petLevel(S, S.pet), pet = petL ? PT.PET_BY_ID[S.pet] : null; // favoritten hjelper til
   const title = boss ? bName : L(r.name);
   const call = say('call', 'battle_go');
   const callHTML = `<div class="battle-call${call.length > 8 ? ' long' : ''}">${esc(call)}</div>`;
@@ -2396,7 +2416,7 @@ function showBattle(r, prep) {
       <div class="battle-status"><span class="combo" hidden></span>${starRow(3, 'live-stars')}</div>
       <div class="targets"></div>
       <div class="warn" hidden><span class="warn-txt"></span><span class="warn-bar"><span></span></span></div>
-      <div class="boss-say" hidden></div>
+      <div class="boss-say" hidden></div>${pet ? `<span class="b-pet">${petArt(pet.id, petL)}</span>` : ''}
       ${boss ? `<div class="boss-intro"><span class="bi-tag">${ico('crown')} ${t('boss_fight')}</span><b>${esc(bName)}</b><i>${esc(L(boss.tag))}</i></div>` : teach ? `<div class="boss-intro tw-intro" style="--tc:${twist.color}"><span class="bi-tag">${t('tw_new')}</span><span class="tw-big">${twistIcon(twist.id)}<b>${esc(L(twist.name))}</b></span><strong>${esc(L(twist.how))}</strong><i>${esc(L(twist.long))}</i></div>` : callHTML}
     </div>
     ${showHint ? `<p class="battle-hint">${boss ? t('boss_hint') : twist ? esc(L(twist.how)) : prep.specials.length ? t('battle_hint2') : t('battle_hint')}</p>` : ''}
@@ -2428,7 +2448,7 @@ function showBattle(r, prep) {
   const st = {
     t: -pre, last: 0, score: 0, hp: 1, done: false, combo: 1, bestCombo: 1, lastHit: -1e9, hits: 0, arty: 0,
     artyReady: 400, shieldUntil: -1, shieldReady: 0, nextSp: 0, warn: null, blocked: 0, missed: 0, phase: 1, roared: false, called: !boss && !teach, lent: 0,
-    genUsed: false, air: false, stunUntil: -1, cancelled: {}, nextSpawn: 150, nextVolley: 60, nextFoe: 700,
+    genUsed: false, air: false, stunUntil: -1, cancelled: {}, nextSpawn: 150, nextVolley: 60, nextFoe: 700, nextPet: PT.PET_FIRST_MS,
   };
   const words = getLang() === 'en' ? ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'CRASH!', 'WHAM!'] : ['POW!', 'BOOM!', 'BANG!', 'ZAP!', 'KRASJ!', 'PANG!'];
   const early = () => (prep.early && st.t < prep.early ? 2 : 1);
@@ -2509,6 +2529,21 @@ function showBattle(r, prep) {
     tw?.dress(m);
     live.push(m);
     place(m);
+  };
+
+  // ----- kjæledyret kaster noe på fienden med jevne mellomrom -----
+  const petThrow = () => {
+    const el = $('.b-pet', ov), to = fx.foePoint(), v = PT.petHit(petL) * prep.need;
+    if (!el) return;
+    const land = () => { if (st.done || !ov.isConnected) return; fx.boom(to.x, to.y, 0.6); dmg(v, to.x, to.y - 22); sfx.hit(); };
+    sfx.pet(pet.id);
+    if (!el.animate || reducedMotion()) { land(); return; }
+    el.firstElementChild.animate([{ transform: 'none' }, { transform: 'scale(1.14,.84)' }, { transform: 'translateY(-15px) rotate(10deg) scale(.96,1.08)' }, { transform: 'none' }], { duration: 420, easing: 'ease-out' });
+    const a = document.createElement('span'), x0 = el.offsetLeft + 46, y0 = el.offsetTop + 18;
+    a.className = 'b-ammo'; a.innerHTML = petAmmo(pet.throw);
+    field.appendChild(a);
+    const frames = Array.from({ length: 9 }, (_, i) => { const k = i / 8; return { transform: `translate(${(x0 + (to.x - x0) * k).toFixed(1)}px,${(y0 + (to.y - y0) * k - Math.sin(k * Math.PI) * 70).toFixed(1)}px) rotate(${Math.round(k * 540)}deg) scale(${(0.7 + k * 0.5).toFixed(2)})` }; });
+    a.animate(frames, { duration: 560, delay: 130, fill: 'both' }).onfinish = () => { a.remove(); land(); };
   };
 
   // ----- vrien i kampen (twists.js) -----
@@ -2698,6 +2733,7 @@ function showBattle(r, prep) {
         if (w.items) moveThrown(w);
         if (st.t >= w.impact) resolveWarn();
       }
+      if (pet && st.t >= st.nextPet && !tw?.holds()) { st.nextPet = st.t + PT.PET_EVERY_MS; petThrow(); }
       if (boss) bossPhase();
       tw?.tick(d);
       if (st.hp <= 0 && st.lent > 0) { st.hp += st.lent; st.lent = 0; fx.text(fx.size.w * 0.3, fx.size.h * 0.3, t('tw_last'), 'good'); sfx.shieldUp(); }
@@ -2811,6 +2847,7 @@ function showBattleResult(ov, r, res) {
       ${res.spoils > 0 ? `<div class="loot-row">${ico('crate')}<span>${t('spoils', { v: money(res.spoils) })}</span></div>` : ''}
       <div class="loot-row">${ico('medal')}<span>${medalsTxt(res.medals)}</span></div>
       <div class="loot-row">${ico('gem')}<span>${t('gems_won', { n: res.gems })}</span></div>
+      ${res.treats ? `<div class="loot-row">${ico('treat')}<span>${t(res.treats > 1 ? 'treats_won' : 'treat_won', { n: res.treats })}</span></div>` : ''}
       ${res.drop ? `<div class="loot-row drop"><span class="loot-pu">${puArt(res.drop.id)}</span><span>${t('drop_won', { p: esc(L(res.drop.name)) })}</span></div>` : ''}
       ${res.crate ? `<div class="loot-row drop"><span class="loot-pu">${A.crateArt(res.crate)}</span><span>${t('crate_won', { c: esc(L(C.CRATE_BY_ID[res.crate].name)) })}</span></div>` : ''}
     </div>` : weak ? `<p class="result-weak">${t('enemy_weakened', { p: weak })}</p>` : ''}
@@ -3935,6 +3972,7 @@ function socialSettingsHTML() {
 const DEV_SOUNDS = [
   ['Skudd', [...UNITS.map((u) => 'gun:' + u.id), 'gun:foe']],
   ['Kamp', ['hit', 'pew', 'boom', 'alarm', 'shield', 'shieldUp', 'laser', 'nuts', 'bribe', 'star:1', 'star:3', 'march', 'victory', 'defeat', 'fanfare']],
+  ['Kjæledyr', [...PT.PETS.map((p) => 'pet:' + p.id), 'munch', 'petUp']],
   ['Maiskanonen', ['corn', 'gold', 'pea', 'hit', 'pop', 'kill', 'breach', 'wave', 'boss', 'clear', 'card', 'bolt', 'mower', 'alarm', 'lose'].map((k) => 'raid:' + k)],
   ['Vrier', ['crack', 'klang', 'monkey', 'stone', 'meteor'].map((k) => 'tw:' + k)],
   ['Musikk (trykk igjen for å stoppe)', SONG_IDS.map((id) => 'song:' + id)],
@@ -3968,6 +4006,7 @@ function devPanelHTML() {
     <div class="dev-info" id="dev-info">${devInfoHTML()}</div>
     ${sec('Ressurser', btn('money1h', '+1 time inntekt') + btn('money1d', '+1 døgn inntekt') + btn('gems', '+1000 edelstener') + btn('medals', '+10 medaljer') + btn('crates', '+3 av hver kasse') + btn('pus', 'Alle powerups ×3') + btn('skins', 'Alle skins') + btn('tapmax', 'Maks trykk-kraft'))}
     ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
+    ${sec('Kjæledyr', btn('pets', 'Nytt dyr', ' data-p="new"') + btn('pets', 'Alle 12', ' data-p="all"') + btn('pets', 'Alle nivå 4', ' data-p="4"') + btn('pets', 'Alle nivå 10', ' data-p="10"') + btn('pets', '+50 godbiter', ' data-p="treats"') + btn('pets', 'Klapp igjen', ' data-p="pat"') + btn('pets', 'Fjern alle', ' data-p="none"'))}
     ${sec('Michigan angriper', btn('raid', 'Alarm', ' data-r="alarm"') + btn('raid', 'Angrep', ' data-r="go"') + btn('raid', 'Øvelse', ' data-r="practice"') + btn('raid', 'Bølge 5 (sjef)', ' data-r="5"') + btn('raid', 'Bølge 10 med kort', ' data-r="10"') + btn('raid', 'Robot spiller', ' data-r="bot"'))}
     ${sec('Kamp med vri', TWISTS.map((x) => btn('twist', esc(L(x.name)), ` data-w="${x.id}"`)).join(''))}
     ${sec('Kapittel', ERAS.map((e, i) => btn('era', `${i + 1}. ${esc(L(e.name))}`, ` data-n="${i}"`)).join('') + btn('winall1', 'Ta alle unntatt én') + btn('finishera', 'Fullfør kapittelet') + btn('prestige', 'Klar for prestisje') + btn('prestigeplus', 'Prestisje +1'))}
@@ -4107,6 +4146,13 @@ function devAction(id, btn) {
     case 'daily': S.daily = { ...S.daily, last: D.prevDay(new Date()) }; refreshDailyBtn(); break;
     case 'daily7': S.daily = { last: D.prevDay(new Date()), streak: 6, total: S.daily.total || 0 }; refreshDailyBtn(); close = true; setTimeout(openDaily, 150); break;
     case 'crate': nextCrate = 0; close = true; break;
+    case 'pets': {
+      const k = btn.dataset.p, all = () => PT.PETS.forEach((p) => PT.adopt(S, p.id));
+      S.tut = Math.max(S.tut, 5);
+      if (k === 'new') { const p = PT.PETS.find((x) => !PT.petLevel(S, x.id)); if (p) { close = true; setTab('base'); setTimeout(() => pets.welcome([p]), 250); } } else if (k === 'treats') { if (!PT.petsOwned(S).length) PT.adopt(S, 'corndog'); S.treats += 50; } else if (k === 'pat') Object.values(S.pets).forEach((p) => { p.at = 0; }); else if (k === 'none') { S.pets = {}; S.pet = ''; S.treats = 0; } else { all(); if (+k) Object.values(S.pets).forEach((p) => { p.l = +k; p.f = 0; }); }
+      if (k !== 'new') renderTab();
+      break;
+    }
     case 'raid': {
       const k = btn.dataset.r; close = true; S.tut = Math.max(S.tut, 5); S.stats.won = Math.max(2, S.stats.won); setTab('base');
       setTimeout(() => {
@@ -4713,6 +4759,12 @@ function onAction(e) {
     case 'dev': devAction(btn.dataset.dev, btn); break;
     case 'set-target': setTarget(btn); break;
     case 'citizen': pokeCitizen(btn); break;
+    case 'pet': pets.tap(btn); break;
+    case 'pet-feed': if (performance.now() - hold.end < 350) break; if (pets.feed(btn.dataset.id)) { persist(); checkGoals(); } break;
+    case 'pet-fav': pets.fav(btn.dataset.id); break;
+    case 'pet-buy': pets.buy(btn.dataset.id); break;
+    case 'pet-pack': pets.pack(); break;
+    case 'pets-open': if (!modalCount) pets.open(); break;
     case 'ev-answer': answerEvent(btn); break;
     case 'daily-open': openDaily(); break;
     case 'goals': sfx.tab(); openGoals('missions'); break;
@@ -4837,6 +4889,10 @@ function boot(hotData) {
       field: () => battleFx && battleFx.counts,
       army: (id, power) => { devArmy(id, power); return E.chanceFor(S, id); },
       twist: (id) => twistOf(id)?.id || '',
+      pets: (cmd, a, b) => {
+        if (cmd === 'give') { PT.adopt(S, a); if (b) S.pets[a].l = b; if (tab === 'base') renderTab(); } else if (cmd === 'treats') { S.treats = a; pets.refresh(); } else if (cmd === 'ready') return PT.petReady(S).map((p) => p.id); else if (cmd === 'welcome') pets.welcome(PT.petReady(S)); else if (cmd === 'open') pets.open(); else if (cmd === 'tick') pets.tick(2, true);
+        return { pets: S.pets, pet: S.pet, treats: S.treats };
+      },
       raid: (cmd, a, b) => { if (cmd === 'alarm') { refreshCannon(); raidAlarm(); } else if (cmd === 'go' || cmd === 'practice') startRaid(cmd === 'practice'); else if (cmd === 'left') return raidOn; else if (cmd === 'end') raidOn = 0.01; else if (raid && cmd) return raid[cmd]?.(a, b); return raid ? raid.info() : null; },
       ownAll: () => { for (const k of C.SKINS) if (!k.prestige) S.skins.owned[k.id] = S.skins.owned[k.id] || 1; },
     };

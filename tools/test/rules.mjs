@@ -17,6 +17,9 @@ import * as RS from '../../src/js/raidsim.js';
 import { CARD_TXT, FOE_TIP, BOSS_NAMES, RAID_SAY, RAID_TXT } from '../../src/js/raidtext.js';
 import { raidCardArt, RAID_ART, ERA_HAT } from '../../src/js/raidart.js';
 import { TWISTS, TWIST_REGIONS, twistOf, twistIcon } from '../../src/js/twists.js';
+import * as PT from '../../src/js/pets.js';
+import { petArt } from '../../src/js/petart.js';
+import { petAmmo } from '../../src/js/petui.js';
 import { STR } from '../../src/js/i18n.js';
 import { REF } from '../../src/js/balance.js';
 
@@ -238,6 +241,44 @@ group('Michigan angriper', () => {
   const still = Array.from({ length: 8 }, (_, i) => play(i + 3, { bot: null }).g.cleared); ok('man må sikte selv', still.every((w) => w < RS.GOAL), still.join());
   for (const H of [500, 620, 760]) { const w = Array.from({ length: 10 }, (_, i) => play(i * 31 + 7, { H }).g.cleared), a = w.reduce((x, y) => x + y, 0) / w.length; ok(`like vanskelig på en skjerm som er ${H} høy`, a > 6 && a < 14, a.toFixed(1)); }
   const g = RS.createRaid({ rnd: seeded(4) }); g.start(); while (g.phase !== 'over' && g.t < 200) g.step(1 / 30); ok('nye hjerter etter en video', g.phase === 'over' && g.revive(3) && g.hearts === 3 && g.phase === 'wave' && !g.revive(3));
+});
+group('dyrene', () => {
+  const both = (n, x) => ok(`${n}: på begge språk`, x && x.nb && x.en && !/[æøå]/i.test(x.en) && holes(x.nb) === holes(x.en), JSON.stringify(x));
+  Object.entries(PT.PET_TXT).forEach(([k, x]) => both(k, x)); Object.entries(PT.BONUS_TXT).forEach(([k, x]) => both('bonus ' + k, x));
+  for (const p of PT.PETS) {
+    for (const k of ['name', 'kind', 'text', 'get']) both(`${p.id} ${k}`, p[k]);
+    ok(`${p.id}: tre ting å si`, p.say.length === 3); p.say.forEach((x) => both(`${p.id} sier`, x));
+    const art = [1, 4, 7, 10].map((l) => petArt(p.id, l)); ok(`${p.id}: er tegnet, og skjerf, kappe og krone synes`, art.every((a) => /<svg/.test(a) && !/undefined|NaN/.test(a)) && new Set(art).size === 4);
+    ok(`${p.id}: har noe å kaste`, /<svg/.test(petAmmo(p.throw)) && !/undefined|NaN/.test(petAmmo(p.throw))); ok(`${p.id}: har en bonus som finnes`, !!PT.BONUS_TXT[p.bonus[0]] && PT.petBonusPct(p, 1) >= 1);
+  }
+  // hvem som dukker opp, og når
+  const ready = (f) => { const s = E.newState('Lima'); f(s); return PT.petReady(s).map((p) => p.id).join(); }, owned = (...ids) => { const s = E.newState('Lima'); ids.forEach((id) => PT.adopt(s, id)); return s; };
+  ok('ingen dyr i et nytt spill', ready(() => {}) === ''); ok('den første kommer etter første seier', ready((s) => { s.stats.won = 1; }) === 'corndog');
+  for (const [region, b] of Object.entries(BOSS.BOSSES)) { const kid = PT.PETS.find((p) => p.how.boss === b.id)?.id; ok(`${b.id}: ungen kommer når sjefen er slått`, !!kid && ready((s) => { s.bosses[b.id] = 1; }) === kid); ok(`${b.id}: også i gamle lagringer, fra før sjefene fantes`, ready((s) => { s.conquered[region] = true; }) === kid); }
+  ok('kalven kommer med 50 av bygningen', ready((s) => { s.buildings.cow = 49; }) === '' && ready((s) => { s.buildings.cow = 50; }) === 'calf'); ok('vaskebjørnen kommer når tre tyver er tatt', ready((s) => { s.stats.hp_thief = 2; }) === '' && ready((s) => { s.stats.hp_thief = 3; }) === 'raccoon'); ok('jerven kommer etter fem bølger', ready((s) => { s.raid.best = 4; }) === '' && ready((s) => { s.raid.best = 5; }) === 'jerv');
+  const cap = PT.PET_BY_ID.capy, s1 = owned('goose'); s1.gems = cap.how.gems - 1; ok('kapybaraen koster edelstener', !PT.buyPet(s1, 'capy') && !PT.petLevel(s1, 'capy')); s1.gems++; ok('og kjøpes én gang', PT.buyPet(s1, 'capy') && s1.gems === 0 && !PT.buyPet(s1, 'capy') && PT.petLevel(s1, 'capy') === 1); ok('bare den kan kjøpes', !PT.buyPet({ ...E.newState('x'), gems: 9999 }, 'eagle'));
+  ok('alle har en måte å få dem på', PT.PETS.every((p) => Object.keys(p.how).length === 1) && new Set(PT.PETS.map((p) => p.id)).size === 12); ok('den første blir favoritten', owned('walrus', 'goose').pet === 'walrus');
+  // mat og klapp
+  const f = owned('goose'); ok('uten dyr får man ingen godbiter', PT.addTreats(E.newState('x'), 5) === 0); f.treats = 200; let ups = 0, fed = 0; for (let i = 0; i < 300; i++) { const r = PT.feedPet(f, 'goose'); if (r) fed++; if (r === 'level') ups++; }
+  ok('95 godbiter til nivå 10, og ikke en til', fed === 95 && ups === 9 && f.treats === 105 && PT.petLevel(f, 'goose') === 10 && !PT.canLevel(f) && f.stats.fed === 95, `${fed} ${ups}`); ok('man kan ikke mate et dyr man ikke har', !PT.feedPet(f, 'eagle'));
+  const t0 = 1e12, g = owned('goose'); ok('et klapp gir en godbit hver tredje time', PT.patPet(g, 'goose', t0) === 1 && PT.patPet(g, 'goose', t0 + 60e3) === 0 && PT.patPet(g, 'goose', t0 + PT.PAT_MS) === 1 && g.treats === 2 && g.stats.pats === 3); g.gems = 20; ok('pakken med godbiter', PT.buyTreats(g) && g.treats === 12 && g.gems === 5 && !PT.buyTreats(g));
+  // hver bonus virker i motoren, og er akkurat så stor som det står
+  const now = Date.now(), base = midgame(2, 3), top = (kind) => { const s = structuredClone(base), p = PT.PETS.find((p) => p.bonus[0] === kind); s.pets = { [p.id]: { l: 10, f: 0, at: 0 } }; return [s, p.bonus[1] * 10]; };
+  const calc = { tap: (s) => E.tapValue(s, now), income: (s) => E.incomePerSec(s, now), army: (s) => E.armyPower(s), bubble: (s) => { const m = s.money; E.collectBubble(s, false, now); return s.money - m; }, offline: (s) => { s.lastSeen = now - 3600e3; return E.offlineGain(s, now).earned; } };
+  for (const k in calc) { const [s, b] = top(k), q = calc[k](s) / calc[k](structuredClone(base)); ok(`bonus: ${k}`, Math.abs(q - 1 - b) < 1e-6, `${q.toFixed(4)}, ventet ${1 + b}`); }
+  const [za, zb] = top('all'); ok('bonus: inntekt og hær samtidig', Math.abs(calc.income(za) / calc.income(base) - 1 - zb) < 1e-6 && Math.abs(calc.army(za) / calc.army(base) - 1 - zb) < 1e-6);
+  const r = regionsOfEra(2)[3], def = r.def, fight = (s, seed) => { s = structuredClone(s); const rnd = seeded(seed), prep = E.prepareBattle(s, r.id, 'normal', rnd); E.finishAuto(prep); return { prep, res: E.resolveBattle(s, prep, {}, rnd), s }; }, sum = (o) => Object.values(o || {}).reduce((a, n) => a + n, 0); r.def = E.armyPower(base) / 3;
+  { const [s, b] = top('loot'), a = fight(s, 7).res, c = fight(base, 7).res; ok('bonus: krigsbytte', a.win && c.win && Math.abs(a.spoils / c.spoils - 1 - b) < 0.01, `${(a.spoils / c.spoils).toFixed(3)}, ventet ${1 + b}`); }
+  { const [s, b] = top('troops'), many = (x) => { x = structuredClone(x); for (const u in x.units) x.units[u] *= 400; r.def = E.armyPower(x) / 3; return sum(fight(x, 7).res.lost); }, q = many(s) / many(base); ok('bonus: færre falne', Math.abs(1 - q - b) < 0.02, `${q.toFixed(3)}, ventet ${1 - b}`); r.def = E.armyPower(base) / 3; }
+  { const [s, b] = top('warn'), w = (x) => fight(x, 7).prep.warnMs; ok('bonus: tid til å reagere', Math.abs(w(s) / w(base) - 1 - b) < 0.01, `${w(s)} mot ${w(base)}`); }
+  { const [s, b] = top('drop'), n = 1500, hit = (x) => { let k = 0; for (let i = 0; i < n; i++) if (fight(x, i * 13 + 5).res.drop) k++; return k / n; }, q = hit(s) - hit(base); ok('bonus: sjanse for powerup', Math.abs(q - b) < 0.045, `${q.toFixed(3)}, ventet ${b}`); }
+  { const s = owned('goose'); Object.assign(s, { era: base.era, units: base.units, buildings: base.buildings, conquered: base.conquered }); const a = fight(s, 7); ok('en seier gir en godbit, men bare når man har dyr', a.res.treats === 1 && a.s.treats === 1 && fight(base, 7).res.treats === 0, JSON.stringify([a.res.treats, a.s.treats])); } r.def = def;
+  ok('kastene avgjør ikke kampen alene', PT.petHit(10) * (18000 / PT.PET_EVERY_MS) < 0.3, PT.petHit(10));
+  // lagring
+  const s = midgame(6, 99); s.pets = { goose: { l: 5, f: 2, at: 123 }, capy: { l: 10, f: 0, at: 0 } }; s.pet = 'capy'; s.treats = 7; const same = (x) => JSON.stringify([x.pets, x.pet, x.treats]) === JSON.stringify([s.pets, s.pet, s.treats]);
+  ok('dyrene lagres', same(E.restore(JSON.parse(JSON.stringify(s))))); ok('dyrene blir med til et nytt univers', same(E.prestigeReset(structuredClone(s))));
+  const j = E.restore({ ...JSON.parse(JSON.stringify(s)), pets: { goose: { l: 99, f: -4, at: 'x' }, finnesikke: { l: 3 }, calf: 'tull', eagle: { l: 2.9, f: 50 } }, pet: 'finnesikke', treats: -5 }); ok('ødelagte dyr ryddes opp i', JSON.stringify(j.pets) === JSON.stringify({ goose: { l: 10, f: 0, at: 0 }, eagle: { l: 2, f: 2, at: 0 } }) && j.pet === 'goose' && j.treats === 0, JSON.stringify([j.pets, j.pet, j.treats]));
+  for (const bad of [null, 5, 'x', [], { goose: null }]) ok('tåler ' + JSON.stringify(bad), JSON.stringify(E.restore({ pets: bad, pet: 7, treats: 'mange' }).pets) === '{}');
 });
 group('vrier', () => {
   const bosses = ERAS.map((_, e) => regionsOfEra(e).at(-1).id);

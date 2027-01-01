@@ -52,7 +52,7 @@ export function openRaid(api) {
   const cache = {};
   const spr = (id, svg, px, o) => cache[id] || (cache[id] = makeSprite(svg, px * k, dpr, o));
   const foeSpr = (kind) => spr(kind, RAID_ART[kind](kind === 'boss' ? Math.floor(g.wave / GOAL) - 1 : era, era), kind === 'boss' ? 170 : kind === 'brute' ? 94 : kind === 'thief' ? 60 : kind === 'ball' ? 36 : 62, { white: '#fff' });
-  const own = { barrel: spr('barrel', RAID_ART.barrel(), 34), cart: spr('cart', RAID_ART.cart(), 84), fence: spr('fence', RAID_ART.fence(space), 48), gen: spr('gen', api.body, 78) };
+  const own = { barrel: spr('barrel', RAID_ART.barrel(), 34), cart: spr('cart', RAID_ART.cart(), 84), fence: spr('fence', RAID_ART.fence(space), 48), gen: spr('gen', api.body, 78), pet: api.pet ? spr('pet', api.pet, 58) : null };
   for (const f of ['grunt', 'runner']) foeSpr(f);
   // tegner en figur med føttene i (x, y). w: bredde i banens mål
   function img(s, x, y, w, { r = 0, sx = 1, sy = 1, white = 0, a = 1, foot = 1 } = {}) {
@@ -247,6 +247,8 @@ export function openRaid(api) {
     // generalen og kanonen
     const gx = g.gun.x, gy = g.gun.y, hopG = genMood === 'win' ? Math.abs(Math.sin(now * 7)) * 12 : Math.sin(now * 2.6) * 1.2;
     shadow(gx, gy + 28, 46, 0.24); shadow(gx - 72, gy + 38, 24, 0.24); img(own.gen, gx - 72, gy + 40 - hopG, 76, { r: genMood === 'lose' ? -0.08 : 0 });
+    // favoritten blant kjæledyrene heier fra den andre siden
+    if (own.pet) { shadow(gx + 74, gy + 38, 22, 0.24); img(own.pet, gx + 74, gy + 41 - (genMood === 'lose' ? 0 : Math.abs(Math.sin(now * (genMood === 'win' ? 9 : 4))) * (genMood === 'win' ? 10 : 3)), 56); }
     const m = g.muzzle(); c.save(); c.translate(gx - Math.cos(g.ang) * recoil * 6, gy - 12 - Math.sin(g.ang) * recoil * 6); c.rotate(g.ang + Math.PI / 2); img(own.barrel, 0, 16, 36, { sy: 1 - recoil * 0.06 }); c.restore();
     img(own.cart, gx, gy + 30, 84);
     if (flashT > 0) { c.save(); c.translate(m.x + Math.cos(g.ang) * 5, m.y + Math.sin(g.ang) * 5); c.rotate(now * 30); c.fillStyle = '#fff6b0'; c.beginPath(); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, r = i % 2 ? 5 : 13; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.fill(); c.restore(); }

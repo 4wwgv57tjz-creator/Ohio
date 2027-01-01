@@ -44,6 +44,7 @@ export const MISSIONS = [
   { id: 'bub', w: 2.5, ico: 'coin', go: 'base', ok: (s) => sum(s.buildings) > 0, val: stat('bubbles'), make: (s, r) => steps(r, [[4, 4], [8, 6]]), text: { nb: 'Hent {n} mynter i byen', en: 'Collect {n} coins in town' } },
   { id: 'earn', w: 2, ico: 'coin', go: 'build', cash: true, ok: (s) => E.incomePerSec(s) > 5, val: (s) => s.totalEarned, make: (s, r) => { const [secs, gems] = pick(r, [[180, 5], [300, 7], [420, 9]]); return { n: neat(E.baseIncome(s) * E.incomeMult(s) * secs), gems }; }, text: { nb: 'Tjen {n}', en: 'Earn {n}' } },
   { id: 'event', w: 1.5, ico: 'info', go: 'base', ok: (s) => s.stats.playTime > 150, val: stat('events'), make: () => ({ n: 1, gems: 8 }), text: { nb: 'Hjelp en som roper utenfor basen', en: 'Help someone calling outside the base' } },
+  { id: 'feed', w: 2, ico: 'treat', go: 'base', ok: (s) => Object.values(s.pets || {}).some((p) => p.l < 10), val: stat('fed'), make: (s, r) => steps(r, [[2, 4], [5, 7]]), one: { nb: 'Gi et kjæledyr en godbit', en: 'Give a pet a treat' }, text: { nb: 'Gi kjæledyrene {n} godbiter', en: 'Give your pets {n} treats' } },
   { id: 'raidw', w: 2, ico: 'target', go: 'base', ok: (s) => (s.raid?.n || 0) > 0, val: stat('raidWaves'), make: (s, r) => steps(r, [[3, 5], [6, 9]]), one: { nb: 'Slå en bølge med maiskanonen', en: 'Beat a wave with the corn cannon' }, text: { nb: 'Slå {n} bølger med maiskanonen', en: 'Beat {n} waves with the corn cannon' } },
   { id: 'happ', w: 2, ico: 'boom', go: 'base', ok: (s) => (s.stats.happ || 0) > 0, val: stat('happ'), make: (s, r) => steps(r, [[1, 5], [2, 9]]), one: { nb: 'Ordne opp i et påfunn i byen', en: 'Sort out a happening in town' }, text: { nb: 'Ordne opp i {n} påfunn i byen', en: 'Sort out {n} happenings in town' } },
   { id: 'greet', w: 1, ico: 'star', go: 'base', ok: () => true, val: stat('greets'), make: (s, r) => steps(r, [[3, 3], [6, 5]]), text: { nb: 'Hils på {n} innbyggere i byen', en: 'Say hi to {n} townsfolk' } },
@@ -156,6 +157,7 @@ const BOSS_LINES = {
   toucan: ['Et tilbud han ikke kunne avslå', 'An offer he couldn’t refuse'], penguin: ['Kald avslutning', 'A cold finish'],
   glorp: ['Tre øyne, null sjanse', 'Three eyes, zero chance'], zorgon: ['Universet er ditt', 'The universe is yours'],
 };
+const pets = (s) => Object.keys(s.pets || {}).length;
 export const TROPHIES = [
   T('tap1', 0, 'tap', 100, stat('taps'), 'Tommelmuskel', 'Thumb muscle', 'Trykk 100 ganger på hovedkvarteret', 'Tap the headquarters 100 times'),
   T('tap2', 1, 'tap', 2500, stat('taps'), 'Gikt i fingeren', 'Finger cramp', 'Trykk 2500 ganger', 'Tap 2,500 times'),
@@ -170,6 +172,10 @@ export const TROPHIES = [
   T('hap2', 1, 'boom', 40, stat('happ'), 'Nabovakt', 'Neighborhood watch', 'Ordne opp i 40 påfunn i byen', 'Sort out 40 happenings in town'),
   T('hap3', 3, 'boom', 200, stat('happ'), 'Ingenting overrasker deg', 'Nothing surprises you', 'Ordne opp i 200 påfunn i byen', 'Sort out 200 happenings in town'),
   T('cow', 1, 'star', 10, stat('hp_ufo'), 'Kuas beste venn', 'The cow\'s best friend', 'Stopp 10 UFO-er', 'Stop 10 UFOs'),
+  T('pet1', 0, 'paw', 3, pets, 'Dyrevenn', 'Animal Friend', 'Ha 3 kjæledyr', 'Have 3 pets'),
+  T('pet2', 1, 'paw', 7, pets, 'Dyrepasser', 'Zookeeper', 'Ha 7 kjæledyr', 'Have 7 pets'),
+  T('pet3', 3, 'paw', 12, pets, 'Noas ark', 'Noah’s Ark', 'Ha alle de 12 kjæledyrene', 'Have all 12 pets'),
+  T('pet4', 2, 'treat', 10, (s) => Math.max(0, ...Object.values(s.pets || {}).map((p) => p.l)), 'Bortskjemt', 'Spoiled Rotten', 'Mat et kjæledyr til nivå 10', 'Feed a pet to level 10'),
   T('raid1', 0, 'target', 5, (s) => s.raid?.best || 0, 'Ikke vår mais', 'Not our corn', 'Slå 5 bølger på rad med maiskanonen', 'Beat 5 waves in a row with the corn cannon'),
   T('raid2', 1, 'target', 10, (s) => s.raid?.best || 0, 'Maiskongen', 'The Corn King', 'Slå 10 bølger på rad med maiskanonen', 'Beat 10 waves in a row with the corn cannon'),
   T('raid3', 3, 'target', 15, (s) => s.raid?.best || 0, 'Michigan hvem?', 'Michigan who?', 'Slå 15 bølger på rad med maiskanonen', 'Beat 15 waves in a row with the corn cannon'),

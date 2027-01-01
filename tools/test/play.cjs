@@ -296,6 +296,39 @@ const TESTS = {
     if (await p.locator('[data-r="video"]').count()) { await p.locator('[data-r="video"]').click(); for (let i = 0; i < 90 && (await R()).ended; i++) { const b = p.locator('[data-action="ad-close"], .ad-close, [data-ad="close"], [data-ad="done"]'); if (await b.count()) await b.first().click({ timeout: 400 }).catch(() => {}); await T.wait(150); } x = await R(); T.ok('video gir nye hjerter', !x.ended && x.hearts > 0, JSON.stringify(x)); for (let i = 0; i < 80 && !(await R()).ended; i++) await T.wait(100); await T.wait(700); T.ok('videoen tilbys bare én gang', !(await p.locator('[data-r="video"]').count())); }
     await p.locator('[data-r="done"]').click(); await T.wait(400); s = await T.state(); T.ok('å tape koster ingenting', s.money >= m1 && s.raid.best >= 5 && s.raid.n === 2 && s.raid.saved === 1, JSON.stringify(s.raid)); T.ok('ingenting ligger igjen', !(await p.locator('.raid').count()) && !(await R()));
   },
+  // dyrene: dukker opp av seg selv, kan klappes og mates, og favoritten hjelper til i kamp
+  async dyr(T, size, lang) {
+    const en = lang === 'en', p = await T.open({ size, lang, hash: en ? '#debug&noauto' : '#debug' }); await T.start({ gen: en ? 'buckeye' : 'drip' }); await T.chapter(en ? 2 : 0, { trophies: {} });
+    const P = (...a) => T.run((a) => window.__ohio.pets(...a), a), bad = [], look = async (n) => { for (const q of await T.run(lint)) bad.push(`${n}: ${q}`); if (en) { const w = (await p.locator('.modal').last().innerText().catch(() => '')).match(/[^\n]*[æøåÆØÅ][^\n]*/); if (w) bad.push(`${n}: ${w[0]}`); } };
+    // de dukker opp av seg selv når det er rolig i byen
+    if (en) { await T.run(() => { const s = window.__ohio.state(); Object.assign(s.bosses, { goose: 1, eagle: 1, walrus: 1, toucan: 1, penguin: 1, glorp: 1, zorgon: 1 }); s.stats.hp_thief = 3; s.raid.best = 5; s.buildings.cow = 50; }); await P('welcome'); } else for (let i = 0; i < 60 && !(await p.locator('.pet-modal').count()); i++) { await T.wait(200); await T.run(() => { const m = [...document.querySelectorAll('.modal-back')].pop(); if (m && !m.querySelector('.pet-modal')) (m.querySelector('[data-action="close"], [data-action="note-ok"]') || { click() { m.remove(); } }).click(); }); }
+    await p.waitForSelector('.pet-modal', { timeout: 4000 }); await T.wait(450); const want = en ? 11 : 1, btn = await p.locator('.pet-modal .btn').boundingBox();
+    T.ok('dyrene melder seg', (await P()).treats >= 2 && Object.keys((await P()).pets).length === want, JSON.stringify(Object.keys((await P()).pets))); T.ok('knappen er synlig med en gang', btn && btn.y + btn.height <= T.h, JSON.stringify(btn)); await look('velkommen'); await T.shot('velkommen');
+    await p.locator('.pet-modal .btn').click(); await T.wait(350); T.ok('og går i byen', await p.locator('.walker.pet').count() === want && await p.locator('.pet-strip').count() === 1 && !(await p.locator('.pet-modal').count()));
+    // klapp: et vanlig trykk på dyret der det går
+    await T.run(() => { window.__ohio.state().money = 10; }); const poke = () => T.run(() => { const r = document.querySelector('.walker.pet.fav .w-in').getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height * 0.6, e = document.elementFromPoint(x, y); return { x, y, hit: !!e?.closest('.walker.pet'), top: (e?.className?.baseVal ?? e?.className) + '' }; });
+    const t0 = (await P()).treats; let q = null; for (let i = 0; i < 12; i++) { q = await poke(); if (q.hit) { await p.touchscreen.tap(q.x, q.y); await T.wait(160); if (await p.locator('.walker.pet .say-pop').count()) break; } await T.wait(250); }
+    T.ok('dyret svarer når man klapper det', await p.locator('.walker.pet .say-pop').count() === 1, JSON.stringify(q)); T.ok('og gir en godbit', (await P()).treats === t0 + 1, `${t0} → ${(await P()).treats}`); T.ok('panelet viser hvem det er', /1/.test(await p.locator('#town-panel .tp-body b').innerText()) && await p.locator('#town-panel .pet-feed').isVisible());
+    await p.locator('.walker.pet.fav .w-in').evaluate((b) => b.click()); T.ok('bare én godbit per klapp i timen', (await P()).treats === t0 + 1);
+    // mat: trykk og hold
+    const id = (await P()).pet; await p.locator('#town-panel .pet-feed').click(); await p.locator('#town-panel .pet-feed').click(); await T.wait(120); let x = await P(); T.ok('to godbiter gir nivå 2', x.pets[id].l === 2 && x.treats === t0 - 1, JSON.stringify(x.pets[id]));
+    await P('treats', 40); const hold = async (sel, ms) => { const b = await p.locator(sel).boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await T.wait(ms); await p.mouse.up(); await T.wait(80); }; await hold('#town-panel .pet-feed', 1500); x = await P(); const left = x.treats; T.ok('hold inne for å mate mer', left < 37 && x.pets[id].l > 2, `${left} igjen, nivå ${x.pets[id].l}`); await T.wait(700); T.ok('og slipp for å slutte', (await P()).treats === left);
+    await p.locator('#town-panel .tp-x').click(); await T.wait(100); T.ok('panelet lukkes', !(await p.locator('#town-panel').isVisible()));
+    // samlingen
+    await P('give', 'eagle', 6); await p.locator('.pet-strip').click(); await T.wait(450); T.ok('samlingen viser alle tolv', await p.locator('.pet-tile').count() === 12 && await p.locator('.pet-tile.locked').count() === 12 - Object.keys((await P()).pets).length); await look('samlingen'); await T.shot('samlingen');
+    const l0 = (await P()).pets.eagle, k0 = (await P()).treats; await T.run(() => document.querySelector('.pet-tile[data-pet="eagle"]').scrollIntoView({ block: 'center' })); await T.wait(120); await hold('.pet-tile[data-pet="eagle"] .pet-feed', 1400); x = await P(); T.ok('mat i samlingen', x.treats < k0 - 2 && (x.pets.eagle.l > l0.l || x.pets.eagle.f > l0.f), JSON.stringify(x.pets.eagle)); T.ok('tallene følger med', (await p.locator('.pet-tile[data-pet="eagle"] .pet-feed span').innerText()).trim() === String(x.treats) && (await p.locator('.pets-top .pt-t').innerText()).trim() === String(x.treats));
+    await p.locator('.pet-tile[data-pet="eagle"] .pt-star').click(); await T.wait(150); T.ok('ny favoritt', (await P()).pet === 'eagle' && await p.locator('.pet-tile.fav').count() === 1 && await p.locator('.walker.pet.fav[data-pet="eagle"]').count() === 1);
+    await T.run(() => { window.__ohio.state().gems = 15; }); await p.locator('[data-action="pet-pack"]').click(); await T.wait(120); T.ok('pakken med godbiter', (await P()).treats === x.treats + 10 && (await T.state('gems')) === 0);
+    await T.run(() => { window.__ohio.state().gems = 149; }); await p.locator('[data-action="pet-buy"]').click(); await T.wait(150); T.ok('kapybaraen er ikke gratis', !(await P()).pets.capy); await T.run(() => { window.__ohio.state().gems = 150; }); await p.locator('[data-action="pet-buy"]').click(); await T.wait(500); x = await P(); T.ok('men kan kjøpes', !!x.pets.capy && (await T.state('gems')) < 150 && await p.locator('.pet-modal').count() === 1 && !(await p.locator('.pets-modal').count())); await p.locator('.pet-modal .btn').click(); await T.wait(300);
+    T.ok('ingenting stikker utenfor, og alt er oversatt', !bad.length, [...new Set(bad)].slice(0, 4).join(' | '));
+    // favoritten kaster i kamp, og seieren gir en godbit
+    const reg = en ? 'caribbean' : 'lima', tr = (await P()).treats; await T.run((r) => { window.__ammo = 0; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((n) => { if (n.className === 'b-ammo') window.__ammo++; }))).observe(document.body, { childList: true, subtree: true }); window.__ohio.fight(r, 3); }, reg);
+    await T.wait(900); T.ok('favoritten står på slagmarken', await p.locator('.b-pet').count() === 1); let thrown = 0; for (let i = 0; i < 40 && !thrown; i++) { await T.wait(200); thrown = await T.run(() => window.__ammo); } await T.wait(800); await p.locator('.battle [data-ab="skip"]').click({ force: true }).catch(() => {}); await p.waitForSelector('.battle .result-card', { timeout: 15000 }); await T.wait(900); T.ok('og kaster ting på fienden', thrown >= 1, thrown); T.ok('seieren gir en godbit', (await P()).treats === tr + 1 && (en ? /treat/ : /godbit/).test(await p.locator('.result-card').innerText()), `${tr} → ${(await P()).treats}`); await T.shot('kamp');
+    await p.locator('[data-action="battle-done"]').click({ force: true }); await T.wait(300); await T.clear();
+    // ved maiskanonen, og etter at siden er lastet på nytt
+    await T.run(() => window.__ohio.raid('go')); await T.wait(700); T.ok('favoritten er med ved maiskanonen', !!(await T.run(() => window.__ohio.raid()))); await T.run(() => window.__ohio.raid('close')); await T.wait(300); await T.clear(); await T.wait(900); T.ok('ingenting ligger igjen', await T.run(() => document.querySelectorAll('.b-pet, .b-ammo, .pet-pop, .pet-modal').length) === 0);
+    const before = await P(); await p.reload(); await p.waitForFunction(() => window.__ohio); await T.wait(500); await T.clear(); x = await P(); T.ok('dyrene er der fortsatt', JSON.stringify(x.pets) === JSON.stringify(before.pets) && x.pet === 'eagle' && x.treats === before.treats, JSON.stringify(x).slice(0, 200));
+  },
   // vriene i kampene: forklares første gang, kan aldri snu en kamp man har fått lovet, og kan spilles med vanlige trykk
   async vrier(T, ids, lang) {
     const p = await T.open({ lang }); await T.start(); const S0 = { cows: ['toledo', 0], drops: ['midwest', 1], ice: ['alaska', 1], monkey: ['colombia', 3], wall: ['peru', 3], meteors: ['moon', 5], bubble: ['zorg', 6] };
@@ -402,7 +435,7 @@ const TESTS = {
     await T.open({ calm: true });
     const loops = () => T.run(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations === Infinity).map((a) => a.animationName || '?'));
     T.ok('startskjermen står stille', !(await loops()).length, [...new Set(await loops())].join());
-    await T.start(); await T.chapter(1); await T.wait(400); T.ok('basen står stille', !(await loops()).length, [...new Set(await loops())].join());
+    await T.start(); await T.run(() => { for (const id of ['corndog', 'goose', 'eagle']) window.__ohio.pets('give', id, 4); }); await T.chapter(1); await T.wait(400); T.ok('basen står stille', !(await loops()).length, [...new Set(await loops())].join());
     for (const t of TABS) { await T.p.click('#tab-' + t); await T.wait(250); const l = await loops(); T.ok(`fanen ${t} står stille`, !l.length, [...new Set(l)].join()); }
     const won = await T.fight('midwest', 5); T.ok('kamp virker', won.win); await T.clear(); const b = await T.fight('capital', 5, { watch: 1500 }); T.ok('sjefskamp virker', b.win);
   },
@@ -432,7 +465,8 @@ const TESTS = {
   async ytelse(T) {
     const p = await T.open(); await T.start(); await T.chapter(6); const cdp = await T.ctx.newCDPSession(p); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
     const fps = (scroll) => T.run((scroll) => new Promise((done) => { const t = [], el = document.querySelector('#town'); let l = performance.now(), k = 0; const f = (n) => { t.push(n - l); l = n; if (scroll && el) el.scrollLeft += k++ % 80 < 40 ? 9 : -9; if (t.length < 120) requestAnimationFrame(f); else { t.sort((a, b) => a - b); done({ midt: +t[60].toFixed(1), treg: +t[112].toFixed(1) }); } }; requestAnimationFrame(f); }), scroll);
-    await T.wait(500); const town = await fps(true); T.ok('byen flyter', town.midt < 40, JSON.stringify(town));
+    await T.run(() => { for (const id of ['corndog', 'goose', 'eagle', 'walrus', 'toucan', 'penguin', 'glorp', 'zorgon', 'calf', 'raccoon', 'jerv', 'capy']) window.__ohio.pets('give', id, 10); }); // alle dyrene i byen samtidig
+    await T.wait(2000); const town = await fps(true); T.ok('byen flyter', town.midt < 40, JSON.stringify(town));
     // det tyngste byen kan by på: natt, regn og et påfunn samtidig
     await T.chapter(3); await T.run(() => { const o = window.__ohio; o.sky('night'); o.sky('rain'); o.happen('rain'); }); await T.wait(1500); const wet = await fps(true); T.ok('natt, regn og påfunn flyter', wet.midt < 45, JSON.stringify(wet)); T.lines.push(`        natt, regn og påfunn ${wet.midt} ms per bilde`); await T.chapter(6);
     // sent i kanonspillet, med mange jerver og alle kortene på banen
@@ -445,7 +479,7 @@ const RUNS = [
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
   ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
-  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'],
+  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'], ['dyr', '390x664', 'nb'], ['dyr', '375x548', 'en'],
   ['vrier', 'cows,drops', 'nb'], ['vrier', 'ice,monkey', 'en'], ['vrier', 'wall,meteors', 'nb'], ['vrier', 'bubble', 'en'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];

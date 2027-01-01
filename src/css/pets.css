@@ -1,0 +1,99 @@
+/* Kjæledyrene (petui.js). --ps er størrelsen på dyret i byen, og den vokser med nivået. */
+.petsfolk { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.walker.pet { bottom: calc(33px * var(--z)); width: calc(var(--ps) * var(--z) * 1px); height: calc(var(--ps) * var(--z) * 1px); margin-left: calc(var(--ps) * var(--z) * -0.5px); }
+.petsfolk .w-in { display: block; padding: 0; background: none; border: 0; cursor: pointer; pointer-events: auto; touch-action: manipulation; }
+.petsfolk .w-in svg { overflow: visible; }
+.walker.pet.fav { z-index: 2; }
+.pet-heart { position: absolute; left: 50%; top: -15px; width: 17px; height: 16px; margin-left: -8px; pointer-events: none; animation: pet-beat 1.1s ease-in-out infinite; }
+.pet-heart svg { display: block; width: 100%; height: 100%; }
+@keyframes pet-beat { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.28) translateY(-2px); } 55% { transform: scale(0.96); } }
+.pet-pop { position: absolute; z-index: 60; pointer-events: none; }
+.pet-pop.love { width: 18px; height: 17px; }
+.pet-pop.love svg { display: block; width: 100%; height: 100%; }
+.pet-pop.crumb { width: 7px; height: 6px; background: #eba651; border: 1.5px solid var(--ink); border-radius: 45%; }
+.pet-pop.star { color: var(--gold); font-size: 20px; line-height: 1; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
+.pet-pop.plus { display: inline-flex; align-items: center; gap: 1px; color: #fff; font: 400 21px/1 var(--font-display); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; white-space: nowrap; }
+.pet-pop.plus .ico { width: 24px; height: 24px; }
+
+/* panelet i byen og knappen for mat */
+.pet-open { padding: 0; background: none; border: 0; cursor: pointer; }
+.pet-open svg { overflow: visible; }
+.pet-feed { display: grid; justify-items: center; gap: 1px; min-width: 76px; min-height: 48px; padding: 5px 9px 6px; background: var(--gold); border: 3px solid var(--ink); border-radius: 13px; box-shadow: 0 3px 0 var(--ink); color: var(--ink); font: inherit; line-height: 1.1; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pet-feed b { font-size: 15px; font-weight: 700; }
+.pet-feed span { display: inline-flex; align-items: center; gap: 2px; font-size: 13.5px; font-weight: 700; }
+.pet-feed .ico { width: 18px; height: 18px; }
+.pet-feed:active, .pet-feed.holding { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+.pet-feed.off { background: #e7e3ef; color: var(--ink-soft); }
+.pet-max { display: grid; place-items: center; width: 48px; height: 44px; }
+.pet-max .ico { width: 32px; height: 32px; }
+
+/* raden på basen */
+#pet-strip:empty { display: none; }
+.pet-strip { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 62px; padding: 7px 14px 8px 9px; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.pet-strip:active { transform: translateY(2px); }
+.ps-faces { display: flex; flex: none; }
+.ps-faces span { width: 44px; height: 44px; margin-right: -9px; }
+.ps-faces span:last-child { margin-right: 0; }
+.ps-faces svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ps-txt { flex: 1; min-width: 0; display: grid; justify-items: end; text-align: right; }
+.ps-txt b { font-size: 16px; font-weight: 700; line-height: 1.15; }
+.ps-txt small { display: inline-flex; align-items: center; gap: 9px; color: var(--ink-soft); font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.ps-txt i { display: inline-flex; align-items: center; gap: 2px; font-style: normal; font-weight: 700; color: var(--ink); }
+.ps-txt .ico { width: 18px; height: 18px; }
+.pet-strip .dot { position: absolute; right: -5px; top: -5px; width: 16px; height: 16px; background: #ef4f5a; border: 2.5px solid var(--ink); border-radius: 50%; }
+
+/* samlingen */
+.pets-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pt-n, .pt-t { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px 5px; background: #fff; border: 2.5px solid var(--ink); border-radius: 999px; font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+.pets-top .ico { width: 19px; height: 19px; }
+.pets-top .btn { gap: 2px; min-height: 42px; margin-left: auto; padding: 5px 11px 6px; font-size: 14.5px; white-space: nowrap; }
+.pets-modal .muted { margin: 0 2px 10px; font-size: 14px; line-height: 1.35; }
+.pets-modal .pets-earn { margin: 12px 2px 0; }
+.pets-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.pet-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 9px 10px; background: #fff; border: 3px solid var(--ink); border-radius: 18px; box-shadow: 0 3px 0 var(--ink); text-align: center; }
+.pet-tile.fav { background: linear-gradient(#fff2c4, #fff 62%); }
+.pt-art { width: 92px; height: 92px; }
+.pt-art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pet-tile b { font-size: 15.5px; font-weight: 700; line-height: 1.12; }
+.pet-tile small { color: var(--ink-soft); font-size: 12.5px; font-weight: 500; line-height: 1.22; }
+.pt-bonus { display: inline-block; margin: 4px 0 2px; padding: 3px 9px 4px; background: #e1f7d8; border-radius: 9px; color: #1d6b2c; font-size: 12.5px; font-weight: 700; line-height: 1.15; }
+.pt-row { display: flex; align-items: center; gap: 7px; width: 100%; margin-top: auto; padding-top: 5px; }
+.pt-row .ms { flex: 1; margin: 0; }
+.pet-tile .ms { display: block; }
+.pet-tile .pet-feed { min-width: 64px; min-height: 46px; padding-inline: 6px; }
+.pt-star { position: absolute; left: 2px; top: 2px; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; background: none; border: 0; cursor: pointer; }
+.pt-star .ico { width: 27px; height: 27px; filter: grayscale(1) brightness(1.45); opacity: 0.55; }
+.pet-tile.fav .pt-star .ico { filter: none; opacity: 1; }
+.pt-lv { position: absolute; right: 8px; top: 8px; min-width: 27px; padding: 2px 7px 3px; background: var(--ink); border-radius: 999px; color: #fff; font-size: 14px; font-weight: 700; }
+.pet-tile.locked { background: #efeaf6; }
+.pet-tile.locked .pt-art svg { filter: brightness(0); opacity: 0.2; }
+.pet-tile.locked .ms { width: 100%; margin-top: 7px; }
+.pt-buy { min-height: 42px; margin-top: 8px; padding: 5px 14px 6px; font-size: 16px; }
+
+.pt-up { position: absolute; left: 50%; top: 34px; z-index: 3; padding: 4px 12px 5px; background: var(--gold); border: 3px solid var(--ink); border-radius: 999px; font: 400 17px/1.1 var(--font-display); white-space: nowrap; pointer-events: none; animation: pt-up 1.5s ease-out both; }
+@keyframes pt-up { 0% { transform: translate(-50%, 12px) scale(0.5); opacity: 0; } 14% { transform: translate(-50%, -4px) scale(1.12); opacity: 1; } 24%, 78% { transform: translate(-50%, 0) scale(1); opacity: 1; } 100% { transform: translate(-50%, -16px) scale(0.95); opacity: 0; } }
+
+/* noen følger etter deg */
+.pet-new { display: grid; justify-items: center; gap: 4px; text-align: center; }
+.pet-new .eyebrow { font-size: 15px; }
+.pn-art { width: 168px; height: 168px; animation: pn-hop 0.9s cubic-bezier(0.3, 0, 0.6, 1) infinite alternate; }
+@keyframes pn-hop { 0%, 30% { transform: none; } 45% { transform: scale(1.06, 0.93); } 100% { transform: translateY(-16px) scale(0.97, 1.04); } }
+.pn-art svg, .pn-grid svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pet-new small { color: var(--ink-soft); font-size: 14px; font-weight: 600; }
+.pet-new p { margin: 2px 0; font-size: 16px; line-height: 1.3; }
+.pet-new .pt-bonus { font-size: 14.5px; }
+.pet-new .btn.wide { width: 100%; min-height: 54px; margin-top: 8px; font-size: 18px; }
+.pn-foot { position: sticky; bottom: -18px; z-index: 2; justify-self: stretch; margin: 0 -18px -18px; padding: 4px 18px 18px; background: linear-gradient(rgba(255, 249, 236, 0), var(--paper) 16px); } /* knappen er alltid synlig, også når mange kommer samtidig */
+.pn-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 10px 8px; width: 100%; margin: 6px 0; }
+.pn-grid > span { display: grid; justify-items: center; align-content: start; gap: 1px; }
+.pn-grid svg { width: 78px; }
+.pn-grid b { font-size: 13.5px; font-weight: 700; line-height: 1.1; }
+.pn-grid i { color: #1d6b2c; font-size: 12px; font-style: normal; font-weight: 700; line-height: 1.15; }
+
+/* i kamp og ved maiskanonen */
+.b-pet { position: absolute; left: 4px; bottom: 0; z-index: 3; width: 62px; height: 62px; pointer-events: none; animation: bob 0.45s ease-in-out infinite alternate; }
+.b-pet svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.b-ammo { position: absolute; left: 0; top: 0; z-index: 4; width: 34px; height: 34px; margin: -17px 0 0 -17px; pointer-events: none; }
+.b-ammo svg { display: block; width: 100%; height: 100%; }
+.battle.done .b-pet, .battle.ending .b-pet { animation-duration: 0.22s; }
+@media (prefers-reduced-motion: reduce) { .walker.pet, .pet-heart, .pn-art, .b-pet { animation: none !important; } }

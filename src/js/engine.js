@@ -1,4 +1,5 @@
 // Spillmotor – ren logikk uten DOM, slik at den kan testes og simuleres i Node.
+import { petBonus, addTreats, restorePets } from './pets.js';
 import { BUILDINGS, UNITS, REGIONS, ERAS, REGION_BY_ID, BUILDING_BY_ID, UNIT_BY_ID, regionsOfEra, TERRAINS, TACTICS, DOCTRINES, DOCTRINE_BY_ID, DOC_MAX, docCost, LANE_TYPES, LANE_POOLS } from './data.js';
 import { newPowerups, restorePowerups, puEffect, grantRandom } from './powerups.js';
 import { newCosmetics, restoreCosmetics, EMPTY_INV, addCrate, PRESTIGE_SKINS, equippedSkin, GENERAL_BY_ID, DEFAULT_GENERAL, GENERAL_SWITCH_MS } from './cosmetics.js';
@@ -45,6 +46,7 @@ export function newState(name = '') {
     missions: { list: [], done: 0, given: 0, swapAt: 0, last: [] }, // oppdragene på basen (se goals.js)
     paper: 0, // siste utgave av Ohio-Posten som er lest
     raid: { best: 0, n: 0, saved: 0 }, // «Michigan angriper!»: lengste rekke bølger, antall runder og ganger byen er reddet (beholdes ved prestisje)
+    pets: {}, pet: '', treats: 0, // kjæledyrene { id: { l: nivå, f: mat, at: sist klappet } }, favoritten og godbitene (beholdes ved prestisje)
     trophies: {}, // { id: når du fikk det } (beholdes ved prestisje)
     rank: 0, // største tittel byen har fått i denne runden (Grend, Landsby, By …)
     genSwitchAt: 0,
@@ -130,6 +132,9 @@ export function restore(data) {
   };
   const rd = data.raid && typeof data.raid === 'object' ? data.raid : {};
   s.raid = { best: whole(rd.best), n: whole(rd.n), saved: whole(rd.saved) };
+  s.pets = restorePets(data.pets);
+  s.pet = s.pets[data.pet] ? data.pet : Object.keys(s.pets)[0] || '';
+  s.treats = whole(data.treats);
   s.trophies = {};
   for (const [k, v] of Object.entries(data.trophies || {})) if (Number.isFinite(v)) s.trophies[k] = v;
   if (num(data.v) < 2) rebase(s);
@@ -168,7 +173,7 @@ export const docLevel = (s, id) => (s.doc && s.doc[id]) || 0;
 // Styrkemultiplikator for en enhetsklasse: general + Krigsskolen
 export const classMult = (s, cls) => 1 + ((genPerk(s).cls && genPerk(s).cls[cls]) || 0) + 0.1 * docLevel(s, cls);
 export const trophyMult = (s) => 1 + TROPHY_PCT * Object.keys(s.trophies || {}).length;
-export const incomeMult = (s) => (genPerk(s).income || 1) * (1 + 0.05 * docLevel(s, 'econ')) * trophyMult(s);
+export const incomeMult = (s) => (genPerk(s).income || 1) * (1 + 0.05 * docLevel(s, 'econ')) * trophyMult(s) * (1 + petBonus(s, 'income'));
 export function upgradeDoc(s, id) {
   const lvl = docLevel(s, id);
   if (!DOCTRINE_BY_ID[id] || lvl >= DOC_MAX) return false;
@@ -201,7 +206,7 @@ export const isAvailable = (s, item) => item.era <= s.era;
 export const owned = (s, kind, id) => (kind === 'b' ? s.buildings[id] : s.units[id]) || 0;
 
 export function buildingIncome(s, b, n = s.buildings[b.id] || 0) { return b.income * n * milestoneMult(n) * prestigeMult(s); }
-export function unitPower(s, u, n = s.units[u.id] || 0) { return u.power * n * milestoneMult(n) * prestigeMult(s); }
+export function unitPower(s, u, n = s.units[u.id] || 0) { return u.power * n * milestoneMult(n) * prestigeMult(s) * (1 + petBonus(s, 'army')); }
 
 export function regionIncome(s) {
   let sum = 0;
@@ -279,7 +284,7 @@ export function bestBuy(s, kind, r = null, prev = '') {
 
 // ---------- trykk ----------
 export function tapValue(s, now = Date.now(), level = s.tapLevel) {
-  return ((1 + 2 * level) * prestigeMult(s) + incomePerSec(s, now) * TAP_PCT * level) * puEffect(s, 'tap', now) * (genPerk(s).tap || 1) * evMult(s, 'tap', now);
+  return ((1 + 2 * level) * prestigeMult(s) + incomePerSec(s, now) * TAP_PCT * level) * puEffect(s, 'tap', now) * (genPerk(s).tap || 1) * evMult(s, 'tap', now) * (1 + petBonus(s, 'tap'));
 }
 export const tapCost = (level) => 25 * Math.pow(5.2, level);
 // Kombo: raske trykk etter hverandre bygger opp en multiplikator (faller bort når man slutter å trykke).
@@ -304,7 +309,7 @@ export function doTap(s, now = Date.now(), combo = 0, rnd = Math.random) {
 // Mynter som spretter opp av bygningene i byen: litt inntekt til den som er innom (en gullstjerne er verdt mye mer)
 export const BUBBLE_SEC = 1.2, BUBBLE_GOLD_SEC = 10;
 export function collectBubble(s, gold = false, now = Date.now()) {
-  const v = Math.max(1, incomePerSec(s, now) * (gold ? BUBBLE_GOLD_SEC : BUBBLE_SEC));
+  const v = Math.max(1, incomePerSec(s, now) * (gold ? BUBBLE_GOLD_SEC : BUBBLE_SEC) * (1 + petBonus(s, 'bubble')));
   s.money += v; s.totalEarned += v;
   s.stats.bubbles = (s.stats.bubbles || 0) + 1;
   return v;
@@ -332,7 +337,7 @@ export function tick(s, dt, now = Date.now()) {
 }
 export function offlineGain(s, now = Date.now()) {
   const secs = Math.max(0, Math.min(OFFLINE_CAP, (now - (s.lastSeen || now)) / 1000));
-  const earned = baseIncome(s) * secs;
+  const earned = baseIncome(s) * secs * (1 + petBonus(s, 'offline'));
   return { secs, earned };
 }
 
@@ -510,7 +515,7 @@ export function prepareBattle(s, regionId, tactic, rnd = Math.random, now = Date
   }
   const artyMult = puEffect(s, 'artillery', now) * (1 + 0.15 * docLevel(s, 'arty'));
   const artyCd = 2600 * (tc.artyCd || 1) * (perk.artyCd || 1) * (1 - 0.06 * docLevel(s, 'arty'));
-  const warnMs = WARN_MS * (perk.warn || 1) * (1 + 0.15 * docLevel(s, 'intel'));
+  const warnMs = WARN_MS * (perk.warn || 1) * (1 + 0.15 * docLevel(s, 'intel')) * (1 + petBonus(s, 'warn'));
   return {
     r, tactic: tid, P, D, chance, need, specials, boss, over, ms,
     drain: (1 - SP_HP * n) / ms, autoRate: 1 / ms,
@@ -549,7 +554,7 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
   const P = prep.P, D = prep.D;
   const logi = 1 - 0.08 * docLevel(s, 'log');
   let frac = win ? Math.min(0.4, 0.2 * Math.pow(D / Math.max(P, 1e-9), 2)) * (0.35 + 0.65 * (1 - hp)) : 0.35 * (retreat ? 0.35 : 1);
-  frac = Math.min(0.85, frac * tc.loss * puEffect(s, 'losses', now) * logi);
+  frac = Math.min(0.85, frac * tc.loss * puEffect(s, 'losses', now) * logi * (1 - petBonus(s, 'troops')));
   // bare troppene du sendte kan dø – flest i korridorene du tapte
   const laneWon = laneOutcome(prep.lanes, win, rnd);
   const lost = {};
@@ -573,7 +578,7 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
     }
   }
   const lostTotal = total - healed;
-  let dealt = 0, gems = 0, stars = 0, medals = 0, spoils = 0, drop = null, crate = '';
+  let treats = 0, dealt = 0, gems = 0, stars = 0, medals = 0, spoils = 0, drop = null, crate = '';
   if (win) {
     stars = starsFor(hp);
     s.conquered[r.id] = true;
@@ -586,11 +591,12 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
     if (prep.chance < 0.35) bump(s, 'upsets');
     gems = Math.round(gemsForRegion(r) * puEffect(s, 'gems', now) * (stars === 3 ? 1.5 : 1));
     medals = stars;
+    treats = addTreats(s, prep.boss ? 4 : 1); // litt til kjæledyrene
     // krigsbytte: penger etter hvor godt det gikk
-    spoils = baseIncome(s) * incomeMult(s) * SPOILS_SECS[stars] * (genPerk(s).spoils || 1) * (1 + 0.25 * docLevel(s, 'loot'));
+    spoils = baseIncome(s) * incomeMult(s) * SPOILS_SECS[stars] * (genPerk(s).spoils || 1) * (1 + 0.25 * docLevel(s, 'loot')) * (1 + petBonus(s, 'loot'));
     s.money += spoils; s.totalEarned += spoils;
     // sjefene slipper alltid fra seg en powerup og en skin-kasse
-    if (prep.boss || rnd() < DROP[stars] + 0.04 * docLevel(s, 'loot')) drop = grantRandom(s, rnd);
+    if (prep.boss || rnd() < DROP[stars] + 0.04 * docLevel(s, 'loot') + petBonus(s, 'drop')) drop = grantRandom(s, rnd);
     if (prep.boss) {
       crate = prep.boss.crate;
       addCrate(s, crate);
@@ -611,7 +617,7 @@ export function resolveBattle(s, prep, perf = {}, rnd = Math.random, now = Date.
   s.gems = (s.gems || 0) + gems;
   s.medals = (s.medals || 0) + medals;
   s.medalsEarned = (s.medalsEarned || 0) + medals;
-  return { win, retreat, chance: prep.chance, P, D, lost, lostTotal, healed, dealt, eraDone, region: r, powerAfter: armyPower(s), gems, tactic: prep.tactic, score, need: prep.need, hp, stars, medals, spoils, drop, crate, boss: prep.boss || null, over: prep.over || 1, laneWon };
+  return { win, retreat, chance: prep.chance, P, D, lost, lostTotal, healed, dealt, eraDone, region: r, powerAfter: armyPower(s), gems, treats, tactic: prep.tactic, score, need: prep.need, hp, stars, medals, spoils, drop, crate, boss: prep.boss || null, over: prep.over || 1, laneWon };
 }
 // Automatisk kamp (simulatoren og tester): samme sjanse som vinnersjansen
 export function attack(s, regionId, rnd = Math.random, tactic) {
@@ -665,6 +671,7 @@ export function prestigeReset(s) {
   n.bosses = { ...(s.bosses || {}) };
   n.trophies = { ...(s.trophies || {}) };
   n.paper = s.paper || 0;
+  n.pets = s.pets || {}; n.pet = s.pet || ''; n.treats = s.treats || 0;
   n.raid = { ...n.raid, ...(s.raid || {}) };
   n.missions = { ...n.missions, done: s.missions.done, given: 99, last: s.missions.last }; // nye oppdrag, men tellingen fortsetter
   n.ev = { ...newEvState(), recent: (s.ev && s.ev.recent) || [], n: (s.ev && s.ev.n) || 0 }; // samme hendelse kommer ikke rett igjen
