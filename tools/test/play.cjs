@@ -52,13 +52,13 @@ class Play {
   async shot(n) { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await this.p.screenshot({ path: path.join(SHOTS, `${this.name}-${n}.png`) }); } }
   // lukker vinduer slik en spiller gjør det, og fjerner dem som ikke har lukkeknapp
   clear() { return this.run(() => { for (let i = 0; i < 6; i++) { const m = [...document.querySelectorAll('.modal-back')].pop(); if (!m) break; const c = m.querySelector('[data-action="close"], [data-action="collect"], [data-action="note-ok"], [data-action="goto-build"]'); if (c) c.click(); m.remove(); } }); }
-  async start({ gen = 'drip', name = 'Lima' } = {}) {
+  async start({ gen = 'drip', name = 'Lima', stay = false } = {}) {
     const p = this.p;
     if (this.lang === 'en') await p.click('[data-action="intro-lang"][data-lang="en"]');
     await p.click(`[data-action="intro-general"][data-id="${gen}"]`);
     await p.fill('#village-name', name);
     await p.click('[data-action="intro-start"]');
-    await p.click('.era-intro [data-action="close"]');
+    if (!stay) await p.click('.era-intro [data-action="close"]'); // tegneserien kan hoppes over med en gang
   }
   // rett inn i kapittel e med noen bygninger og tropper
   async chapter(e, extra = {}) {
@@ -329,6 +329,30 @@ const TESTS = {
     await T.run(() => window.__ohio.raid('go')); await T.wait(700); T.ok('favoritten er med ved maiskanonen', !!(await T.run(() => window.__ohio.raid()))); await T.run(() => window.__ohio.raid('close')); await T.wait(300); await T.clear(); await T.wait(900); T.ok('ingenting ligger igjen', await T.run(() => document.querySelectorAll('.b-pet, .b-ammo, .pet-pop, .pet-modal').length) === 0);
     const before = await P(); await p.reload(); await p.waitForFunction(() => window.__ohio); await T.wait(500); await T.clear(); x = await P(); T.ok('dyrene er der fortsatt', JSON.stringify(x.pets) === JSON.stringify(before.pets) && x.pet === 'eagle' && x.treats === before.treats, JSON.stringify(x).slice(0, 200));
   },
+  // tegneserien og kapittelskiftene: rutene dukker opp av seg selv, og kjeden fra sjef til nytt kapittel og nytt univers henger sammen
+  async tegneserie(T, size, lang) {
+    const en = lang === 'en', p = await T.open({ size, lang }); await T.start({ gen: en ? 'zorgon' : 'buckeye', stay: true }); await p.waitForSelector('.comic');
+    const on = () => p.locator('.cx-panel.on').count(), btn = p.locator('.comic .btn'), title = async () => (await p.locator('.comic .h2').innerText()).trim(), close = async () => { await btn.click(); await T.wait(220); }, regions = (e) => T.run((e) => window.__ohio.ids(e), e);
+    T.ok('man kan hoppe over med en gang', /Hopp over|Skip/i.test(await btn.innerText())); for (let i = 0; i < 45 && (await on()) < 4; i++) await T.wait(200); T.ok('rutene dukker opp av seg selv', (await on()) === 4); await T.wait(450); T.ok('og så er det bare å sette i gang', /La oss gå|Let.s go/i.test(await btn.innerText())); await T.shot('start');
+    await close(); T.ok('byen venter', !(await p.locator('.comic').count()) && await p.locator('#hq').isVisible());
+    await T.run(() => window.__ohio.comic(1)); for (let i = 0; i < 6; i++) { await p.locator('.cx-page').click({ position: { x: 90, y: 60 } }); await T.wait(50); } T.ok('et trykk viser neste rute', (await on()) === 5); await close();
+    // alle stripene med alle generalene: ingenting stikker ut av rutene eller ligger oppå noe annet
+    const bad = []; for (const g of ['drip', 'buckeye', 'zorgon']) for (let i = 0; i < 9; i++) {
+      await T.run(([g, i]) => { window.__ohio.state().general = g; window.__ohio.render(); window.__ohio.comic(i, true); }, [g, i]); await T.wait(30);
+      for (const q of await T.run((en) => { const out = [], m = document.querySelector('.modal.comic'); if (m.scrollHeight > m.clientHeight + 1) out.push('må rulles'); if (en && /[æøåÆØÅ]/.test(m.innerText)) out.push('ikke oversatt'); document.querySelectorAll('.cx-panel').forEach((q, n) => { const P = q.getBoundingClientRect(), l = [...q.querySelectorAll('.cx-say, .cx-cap')].map((e) => [e.textContent.slice(0, 18), e.getBoundingClientRect()]); l.forEach(([t, r], a) => { if (r.right > P.right + 1 || r.left < P.left - 1 || r.bottom > P.bottom + 1 || r.top < P.top - 1) out.push(`rute ${n + 1}: «${t}» stikker ut`); for (const [u, o] of l.slice(a + 1)) if (r.left < o.right && o.left < r.right && r.top < o.bottom && o.top < r.bottom) out.push(`rute ${n + 1}: «${t}» over «${u}»`); }); }); return out; }, en)) bad.push(`${g} ${i + 1}: ${q}`);
+      await T.run(() => document.querySelector('.comic .btn').click());
+    }
+    T.ok('alle 27 sidene er ryddige', !bad.length, bad.slice(0, 5).join(' | '));
+    // fra siste sjef i kapitlet til neste kapittel
+    const own = async (e) => Object.fromEntries((await regions(e)).slice(0, -1).map((id) => [id, true])), last = async (e) => (await regions(e)).at(-1);
+    await T.chapter(0, { conquered: await own(0), general: en ? 'zorgon' : 'buckeye' }); const w = await T.fight(await last(0), 5); T.ok('sjefen i kapittel 1 slått', w.win); await p.click('[data-action="era-next"]'); await p.waitForSelector('.comic', { timeout: 12000 }); T.ok('ny stripe før kapittel 2', (await title()) === 'USA', await title()); await close();
+    T.ok('så er man på kartet til neste kapittel', (await T.state('era')) === 1 && await p.locator('#scr-map').isVisible()); await T.clear();
+    await p.click('[data-action="mapview"][data-view="tree"]'); await T.wait(250); T.ok('snakkebobler på reisen for det man har lest', await p.locator('.tree-comic').count() === 2); await p.locator('.tree-comic').first().click(); await T.wait(200); T.ok('stripa kan leses om igjen', await p.locator('.comic.still .cx-panel').count() === 5 && /Lukk|Close/.test(await btn.innerText())); await close();
+    // siste sjef: slutten, et nytt univers og forfra igjen
+    await p.click('#tab-base'); await T.chapter(6, { conquered: await own(6) }); const z = await T.fight(await last(6), 5, { watch: 1200 }); T.ok('siste sjef slått', z.win); await p.waitForSelector('.comic', { timeout: 6000 }); T.ok('slutten får sin egen stripe', /Slutten|The end/i.test(await title()), await title()); await T.shot('slutten'); await close();
+    await p.waitForSelector('.final-logo'); await p.click('[data-action="prestige-ask"]'); await T.wait(200); await p.click('[data-action="prestige"]'); await T.wait(350); await p.locator('.modal.celebrate [data-action="close"]').last().click(); await p.waitForSelector('.comic'); T.ok('og det nye universet også', /Nytt univers|New universe/i.test(await title()), await title()); await close();
+    const s = await T.state(); T.ok('et nytt univers', s.prestige === 1 && s.era === 0 && !s.finished && !Object.keys(s.conquered).length); await T.clear(); await p.click('#tab-map'); await T.wait(150); if (!(await p.locator('.tree-comic').count())) await p.click('[data-action="mapview"][data-view="tree"]'); await T.wait(200); T.ok('nå kan hele tegneserien leses om igjen', await p.locator('.tree-comic').count() === 9);
+  },
   // vriene i kampene: forklares første gang, kan aldri snu en kamp man har fått lovet, og kan spilles med vanlige trykk
   async vrier(T, ids, lang) {
     const p = await T.open({ lang }); await T.start(); const S0 = { cows: ['toledo', 0], drops: ['midwest', 1], ice: ['alaska', 1], monkey: ['colombia', 3], wall: ['peru', 3], meteors: ['moon', 5], bubble: ['zorg', 6] };
@@ -479,7 +503,7 @@ const RUNS = [
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
   ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
-  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'], ['dyr', '390x664', 'nb'], ['dyr', '375x548', 'en'],
+  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'], ['dyr', '390x664', 'nb'], ['dyr', '375x548', 'en'], ['tegneserie', '390x664', 'nb'], ['tegneserie', '375x548', 'en'],
   ['vrier', 'cows,drops', 'nb'], ['vrier', 'ice,monkey', 'en'], ['vrier', 'wall,meteors', 'nb'], ['vrier', 'bubble', 'en'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];

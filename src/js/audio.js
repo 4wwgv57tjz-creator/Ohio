@@ -250,6 +250,7 @@ export const sfx = {
       default: [[392, 0.17], [370, 0.17], [330, 0.42]].forEach(([f, d], i) => tone(f, d, { type: 'triangle', vol: 0.18, slide: i === 2 ? -90 : -14, delay: i * 0.19 }));
     }
   },
+  page(n = 0) { burst(0.09, { vol: 0.34, freq: 2600 - n * 160, q: 0.6 }); tone(330 + n * 55, 0.09, { type: 'sine', vol: 0.2, slide: 210, delay: 0.05 }); }, // ei ny rute i tegneserien
   // ----- kjæledyrene (petui.js) -----
   pet(id) {
     const r = 0.95 + Math.random() * 0.1;

@@ -18,6 +18,7 @@ import { CARD_TXT, FOE_TIP, BOSS_NAMES, RAID_SAY, RAID_TXT } from '../../src/js/
 import { raidCardArt, RAID_ART, ERA_HAT } from '../../src/js/raidart.js';
 import { TWISTS, TWIST_REGIONS, twistOf, twistIcon } from '../../src/js/twists.js';
 import * as PT from '../../src/js/pets.js';
+import * as CX from '../../src/js/comics.js';
 import { petArt } from '../../src/js/petart.js';
 import { petAmmo } from '../../src/js/petui.js';
 import { STR } from '../../src/js/i18n.js';
@@ -279,6 +280,18 @@ group('dyrene', () => {
   ok('dyrene lagres', same(E.restore(JSON.parse(JSON.stringify(s))))); ok('dyrene blir med til et nytt univers', same(E.prestigeReset(structuredClone(s))));
   const j = E.restore({ ...JSON.parse(JSON.stringify(s)), pets: { goose: { l: 99, f: -4, at: 'x' }, finnesikke: { l: 3 }, calf: 'tull', eagle: { l: 2.9, f: 50 } }, pet: 'finnesikke', treats: -5 }); ok('ødelagte dyr ryddes opp i', JSON.stringify(j.pets) === JSON.stringify({ goose: { l: 10, f: 0, at: 0 }, eagle: { l: 2, f: 2, at: 0 } }) && j.pet === 'goose' && j.treats === 0, JSON.stringify([j.pets, j.pet, j.treats]));
   for (const bad of [null, 5, 'x', [], { goose: null }]) ok('tåler ' + JSON.stringify(bad), JSON.stringify(E.restore({ pets: bad, pet: 7, treats: 'mange' }).pets) === '{}');
+});
+group('tegneserien', () => {
+  const both = (n, x) => ok(`${n}: på begge språk`, typeof x === 'string' || (x && x.nb && x.en && !/[æøå]/i.test(x.en)), JSON.stringify(x)), all = (x) => (typeof x === 'string' || x.nb ? [x] : [x.drip, x.buckeye, x.zorgon]);
+  ok('én stripe per kapittel, én når galaksen er vunnet og én i et nytt univers', CX.STRIPS.length === ERAS.length + 2); Object.entries(CX.COMIC_TXT).forEach(([k, x]) => both(k, x));
+  const room = { 6: 46, 4: 30, 3: 18, 2: 10 }; // så mange tegn får plass på én linje i den gule ruta
+  CX.STRIPS.forEach((c, i) => {
+    let w = 0, rows = 0; for (const p of c.p) { w += p.w; if (w === 6) { rows++; w = 0; } } ok(`stripe ${i + 1}: tre fulle rader`, rows === 3 && w === 0, `${rows} rader, ${w} til overs`);
+    for (const p of c.p) { for (const [x] of p.say || []) all(x).forEach((q) => both(`stripe ${i + 1}`, q)); if (p.cap) { both(`stripe ${i + 1}`, p.cap[0]); ok(`stripe ${i + 1}: teksten får plass på én linje`, Math.max(p.cap[0].nb.length, p.cap[0].en.length) <= room[p.w], `${p.cap[0].nb} (${p.cap[0].nb.length}) / ${p.cap[0].en} (${p.cap[0].en.length})`); } if (p.fx) both(`stripe ${i + 1}`, p.fx[0]); }
+    for (const lang of ['nb', 'en']) for (const gen of ['drip', 'buckeye', 'zorgon']) { const h = CX.comicHTML(i, lang, gen), m = h.match(/undefined|NaN|\[object|>null/); ok(`stripe ${i + 1} (${lang}, ${gen}): alle rutene er tegnet`, !m && h.split('class="cx-panel"').length - 1 === c.p.length && (lang === 'nb' || !/[æøå]|SLUTTER|BEGYNNER/i.test(h)), m ? h.slice(m.index - 60, m.index + 30) : ''); }
+  });
+  const seen = (f) => { const s = E.newState('Lima'); f(s); return CX.STRIPS.map((_, i) => (CX.comicSeen(s, i) ? i : '')).join(''); };
+  ok('man kan bare lese det man har opplevd', seen(() => {}) === '0' && seen((s) => { s.era = 3; }) === '0123' && seen((s) => { s.era = 6; s.finished = true; }) === '01234567' && seen((s) => { s.prestige = 1; }) === '012345678');
 });
 group('vrier', () => {
   const bosses = ERAS.map((_, e) => regionsOfEra(e).at(-1).id);

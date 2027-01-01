@@ -22,6 +22,7 @@ import { createField } from './battlefx.js';
 import { createHappen, HAPPENINGS } from './happen.js';
 import { createSky, SKY_SAY } from './sky.js';
 import { openRaid, raidText } from './raid.js';
+import { STRIPS, COMIC_TXT, COMIC_DEFS, comicHTML, comicSeen } from './comics.js';
 import * as PT from './pets.js';
 import { petArt } from './petart.js';
 import { createPets, petAmmo } from './petui.js';
@@ -3025,11 +3026,30 @@ function startGame() {
 function showEraIntro(e) {
   const era = ERAS[e];
   if (S && S.seenIntro < e) { S.seenIntro = e; persist(); }
-  openModal(`<div class="modal-mascot">${A.mascot()}</div>
-    <div class="eyebrow center">${t('chapter', { n: e + 1 })}</div>
-    <h2 class="big-title">${esc(L(era.title))}</h2>
-    <p class="speech">${esc(L(era.intro))}</p>
-    <button type="button" class="btn btn-gold big" data-action="close">${t('lets_go')}</button>`, 'era-intro', () => updateTutorial());
+  openComic(e === 0 && S && S.prestige > 0 ? 8 : e, { goal: era.goal, after: updateTutorial });
+}
+// Tegneserien (comics.js). Rutene dukker opp én og én, et trykk viser den neste, og knappen nederst virker hele tiden.
+// again: stripa leses om igjen fra reisen, og da vises alt med en gang
+function openComic(i, { goal, after, again } = {}) {
+  const c = STRIPS[i], still = again || reducedMotion(), end = L(again ? COMIC_TXT.close : i === 7 ? COMIC_TXT.next : { nb: t('lets_go'), en: t('lets_go') });
+  let timer = 0, k = 0;
+  const m = openModal(`${COMIC_DEFS}<div class="cx-head"><h2 class="h2">${esc(L(c.title || ERAS[i].title))}</h2><div class="eyebrow">${c.sub ? esc(L(c.sub)) : t('chapter', { n: i + 1 })}</div>${goal ? `<p class="cx-goal">${esc(L(goal))}</p>` : ''}</div>
+    <div class="cx-page">${comicHTML(i, getLang(), S ? S.general : 'buckeye')}</div>
+    <button type="button" class="btn ${still ? 'btn-gold' : 'btn-soft'} big" data-action="close">${still ? end : L(COMIC_TXT.skip)}</button>`, `comic quiet${still ? ' still' : ''}${i === 7 ? '' : ' era-intro'}`, () => { clearTimeout(timer); if (after) after(); });
+  if (still) return m;
+  const panels = $$('.cx-panel', m), btn = $('.btn', m);
+  const next = () => {
+    clearTimeout(timer);
+    if (!m.isConnected || k >= panels.length) return;
+    const p = panels[k++];
+    p.classList.add('on'); sfx.page(k);
+    const read = $$('.cx-say, .cx-cap', p).reduce((n, e) => n + e.textContent.length, 0);
+    if (k < panels.length) { timer = setTimeout(next, Math.min(2400, 750 + read * 22)); return; } // lengre tid til ruter med mye tekst
+    btn.textContent = end; btn.classList.replace('btn-soft', 'btn-gold'); btn.classList.add('ready');
+  };
+  m.addEventListener('click', (e) => { if (!e.target.closest('button')) next(); });
+  timer = setTimeout(next, 160);
+  return m;
 }
 
 function showEraComplete() {
@@ -3037,7 +3057,7 @@ function showEraComplete() {
   const next = ERAS[S.era + 1];
   sfx.fanfare();
   M.happytime();
-  if (!next) { S.finished = true; persist(); showFinal(); return; }
+  if (!next) { const first = !S.finished; S.finished = true; persist(); if (first) openComic(7, { after: showFinal }); else showFinal(); return; }
   if (!S.flags['eraCrate' + S.era]) { S.flags['eraCrate' + S.era] = true; C.addCrate(S, 'gold'); persist(); }
   const unlocks = [...BUILDINGS, ...UNITS].filter((it) => it.era === S.era + 1);
   const m = openModal(`<div class="modal-mascot">${A.mascot()}</div>
@@ -3049,7 +3069,7 @@ function showEraComplete() {
     <button type="button" class="btn btn-gold big" data-action="era-next">${t('era_next', { era: esc(L(next.name)) })}</button>`, 'celebrate');
   confetti(m, 70);
 }
-function eraNext(btn) {
+async function eraNext(btn) {
   closeModal(btn);
   E.advanceEra(S);
   S.seenIntro = S.era;
@@ -3059,7 +3079,8 @@ function eraNext(btn) {
   persist();
   setTab('map');
   updateHUD();
-  if (interstitialAllowed(M.CONFIG.ads.interstitialMinGap)) showInterstitial('new_chapter');
+  if (interstitialAllowed(M.CONFIG.ads.interstitialMinGap)) await showInterstitial('new_chapter');
+  openComic(S.era, { goal: ERAS[S.era].goal });
 }
 
 function prestigeRewardsHTML(level) {
@@ -3739,6 +3760,8 @@ function wrapLabel(name, max = 15) {
   if (!a) a = words.shift();
   return [a, words.join(' ')];
 }
+// Snakkeboble ved siden av kapitlet: les stripa om igjen
+const comicDot = (i, x, y) => `<g class="tree-comic" data-action="comic" data-i="${i}" role="button" tabindex="0" aria-label="${esc(L(COMIC_TXT.open))}"><circle cx="${x}" cy="${y}" r="24" fill="transparent"/><circle cx="${x}" cy="${y}" r="17" fill="#ffe48a" stroke="#2b2350" stroke-width="3"/>${ico('comic').replace('<svg ', `<svg x="${x - 10.5}" y="${y - 10}" width="21" height="21" `)}</g>`;
 function treeHTML() {
   const total = REGIONS.length;
   const done = REGIONS.filter((r) => S.conquered[r.id]).length;
@@ -3750,7 +3773,7 @@ function treeHTML() {
     rs.forEach((r, i) => rows.push({ kind: 'fruit', r, e, side: (rs.length - i) % 2 ? -1 : 1, h: FR }));
     rows.push({ kind: 'chapter', e, h: CH + 54 });
   }
-  rows.push({ kind: 'root', h: 120 });
+  rows.push({ kind: 'root', h: 156 });
   let y = 0;
   for (const row of rows) { row.y = y + row.h / 2; y += row.h; }
   const H = y;
@@ -3794,6 +3817,7 @@ function treeHTML() {
       const pw = Math.min(330, Math.max(150, title.length * 10.8 + 34, meta.length * 6.6 + 30));
       const py = ny + 42;
       svg += `<rect x="${X - pw / 2}" y="${py}" width="${pw}" height="58" rx="14" fill="${state === 'locked' ? '#f4f1fa' : state === 'now' ? '#fff6cf' : '#fff'}" stroke="#2b2350" stroke-width="3"/>`;
+      if (comicSeen(S, e)) svg += comicDot(e, X + 58, ny);
       svg += `<text x="${X}" y="${py + 16}" text-anchor="middle" class="tree-ch-eyebrow">${esc(t('chapter', { n: e + 1 }))}</text>`;
       svg += `<text x="${X}" y="${py + 35}" text-anchor="middle" class="tree-ch-title ${state === 'locked' ? 'dim' : ''}">${esc(title)}</text>`;
       svg += `<text x="${X}" y="${py + 50}" text-anchor="middle" class="tree-ch-meta">${esc(meta)}</text>`;
@@ -3801,12 +3825,14 @@ function treeHTML() {
       const cy = row.y;
       svg += `<circle cx="${X}" cy="${cy}" r="30" fill="${S.finished ? 'var(--own)' : '#fff6cf'}" stroke="#2b2350" stroke-width="3.4"/>`;
       svg += `<path d="M${X - 18} ${cy + 8}l4-20 9 9 5-14 5 14 9-9 4 20z" fill="#ffd23f" stroke="#2b2350" stroke-width="2.6" stroke-linejoin="round"/>`;
+      if (comicSeen(S, 7)) svg += comicDot(7, X + 54, cy);
       svg += `<text x="${X}" y="${cy + 50}" text-anchor="middle" class="tree-ch-title">${esc(t('tree_end'))}</text>`;
     } else if (row.kind === 'root') {
-      const cy = row.y - 20;
+      const cy = row.y - 2;
       svg += `<path d="M${X} ${cy - 10}q-30 20-62 26M${X} ${cy - 10}q30 20 62 26M${X} ${cy - 10}q-8 26-24 40M${X} ${cy - 10}q10 26 26 40" fill="none" stroke="#2b2350" stroke-width="7" stroke-linecap="round"/><path d="M${X} ${cy - 10}q-30 20-62 26M${X} ${cy - 10}q30 20 62 26M${X} ${cy - 10}q-8 26-24 40M${X} ${cy - 10}q10 26 26 40" fill="none" stroke="#9b6334" stroke-width="3.4" stroke-linecap="round"/>`;
       svg += `<ellipse cx="${X}" cy="${cy + 10}" rx="120" ry="20" fill="var(--ground, #6cc551)" opacity=".55"/>`;
       svg += A.hq(0).replace('<svg ', `<svg x="${X - 32}" y="${cy - 64}" width="64" height="56" `);
+      if (comicSeen(S, 8)) svg += comicDot(8, X + 62, cy - 34);
       svg += `<text x="${X}" y="${cy + 46}" text-anchor="middle" class="tree-ch-meta">${esc(t('tree_start', { name: S.name }))}</text>`;
     }
   }
@@ -3814,7 +3840,7 @@ function treeHTML() {
       <div class="eyebrow">${t('tree_title')}</div>
       <div class="tree-big">${t('tree_counts', { c: ERAS.length, r: total })}</div>
       <div class="progress"><div class="progress-fill" style="width:${(done / total) * 100}%"></div><span>${t('tree_progress', { p: Math.round((done / total) * 100) })} · ${done}/${total}</span></div>
-      <p class="small">${t('tree_where', { ch: S.era + 1, n: ERAS.length })}</p>
+      <p class="small">${t('tree_where', { ch: S.era + 1, n: ERAS.length })} ${L(COMIC_TXT.hint)}</p>
     </div>
     <div class="tree-wrap"><svg class="tree" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('tree_title'))}">${svg}</svg></div>`;
 }
@@ -4006,6 +4032,7 @@ function devPanelHTML() {
     <div class="dev-info" id="dev-info">${devInfoHTML()}</div>
     ${sec('Ressurser', btn('money1h', '+1 time inntekt') + btn('money1d', '+1 døgn inntekt') + btn('gems', '+1000 edelstener') + btn('medals', '+10 medaljer') + btn('crates', '+3 av hver kasse') + btn('pus', 'Alle powerups ×3') + btn('skins', 'Alle skins') + btn('tapmax', 'Maks trykk-kraft'))}
     ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
+    ${sec('Tegneserien', STRIPS.map((x, i) => btn('comic', x.title ? L(x.title) : 'Kapittel ' + (i + 1), ` data-i="${i}"`)).join(''))}
     ${sec('Kjæledyr', btn('pets', 'Nytt dyr', ' data-p="new"') + btn('pets', 'Alle 12', ' data-p="all"') + btn('pets', 'Alle nivå 4', ' data-p="4"') + btn('pets', 'Alle nivå 10', ' data-p="10"') + btn('pets', '+50 godbiter', ' data-p="treats"') + btn('pets', 'Klapp igjen', ' data-p="pat"') + btn('pets', 'Fjern alle', ' data-p="none"'))}
     ${sec('Michigan angriper', btn('raid', 'Alarm', ' data-r="alarm"') + btn('raid', 'Angrep', ' data-r="go"') + btn('raid', 'Øvelse', ' data-r="practice"') + btn('raid', 'Bølge 5 (sjef)', ' data-r="5"') + btn('raid', 'Bølge 10 med kort', ' data-r="10"') + btn('raid', 'Robot spiller', ' data-r="bot"'))}
     ${sec('Kamp med vri', TWISTS.map((x) => btn('twist', esc(L(x.name)), ` data-w="${x.id}"`)).join(''))}
@@ -4146,6 +4173,7 @@ function devAction(id, btn) {
     case 'daily': S.daily = { ...S.daily, last: D.prevDay(new Date()) }; refreshDailyBtn(); break;
     case 'daily7': S.daily = { last: D.prevDay(new Date()), streak: 6, total: S.daily.total || 0 }; refreshDailyBtn(); close = true; setTimeout(openDaily, 150); break;
     case 'crate': nextCrate = 0; close = true; break;
+    case 'comic': { const i = +btn.dataset.i; close = true; setTimeout(() => openComic(i, { goal: i < 7 ? ERAS[i].goal : null }), 120); break; }
     case 'pets': {
       const k = btn.dataset.p, all = () => PT.PETS.forEach((p) => PT.adopt(S, p.id));
       S.tut = Math.max(S.tut, 5);
@@ -4765,6 +4793,7 @@ function onAction(e) {
     case 'pet-buy': pets.buy(btn.dataset.id); break;
     case 'pet-pack': pets.pack(); break;
     case 'pets-open': if (!modalCount) pets.open(); break;
+    case 'comic': if (!modalCount) openComic(+btn.dataset.i, { again: true }); break;
     case 'ev-answer': answerEvent(btn); break;
     case 'daily-open': openDaily(); break;
     case 'goals': sfx.tab(); openGoals('missions'); break;
@@ -4889,6 +4918,8 @@ function boot(hotData) {
       field: () => battleFx && battleFx.counts,
       army: (id, power) => { devArmy(id, power); return E.chanceFor(S, id); },
       twist: (id) => twistOf(id)?.id || '',
+      ids: (e) => regionsOfEra(e).map((r) => r.id),
+      comic: (i, again) => { openComic(i, { again, goal: i < 7 ? ERAS[i].goal : null }); },
       pets: (cmd, a, b) => {
         if (cmd === 'give') { PT.adopt(S, a); if (b) S.pets[a].l = b; if (tab === 'base') renderTab(); } else if (cmd === 'treats') { S.treats = a; pets.refresh(); } else if (cmd === 'ready') return PT.petReady(S).map((p) => p.id); else if (cmd === 'welcome') pets.welcome(PT.petReady(S)); else if (cmd === 'open') pets.open(); else if (cmd === 'tick') pets.tick(2, true);
         return { pets: S.pets, pet: S.pet, treats: S.treats };
