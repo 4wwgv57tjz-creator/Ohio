@@ -3704,7 +3704,7 @@ async function showInterstitial(placement) {
   S.ads.battlesSince = 0;
   S.ads.interstitials = (S.ads.interstitials || 0) + 1;
   persist();
-  await M.interstitialAd(placement);
+  try { await M.interstitialAd(placement); } catch { /* en reklame som feiler, skal aldri stoppe spillet */ }
 }
 async function maybeInterstitial() {
   if (!S || S.adFree || !M.adsEnabled()) return;

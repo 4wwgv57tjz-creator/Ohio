@@ -139,6 +139,7 @@ else console.warn('Mangler assets/icons – kjør: node tools/icons.mjs');
 mkdirSync(p('dist/'), { recursive: true });
 const SEARCH = 'Take over the world Ohio er et mobilspill i tegneseriestil: du starter som en liten bygd i Ohio og tar over verden, område for område, helt til verdensrommet. '
   + 'Du trykker på hovedkvarteret for å tjene penger, bygger en by, samler en hær og kjemper mot sju sjefer, fra kjempegåsa Gåsezilla til en romkeiser. '
+  + 'Du forsvarer byen mot Michigan med en maiskanon, samler kjæledyr og følger historien i en tegneserie. '
   + 'Det har musikk, oppdrag, trofeer og skins, på norsk og engelsk. Sjanger: tycoon, idle, clicker og krigsspill på kart.';
 const shared = `<!DOCTYPE html>
 <html lang="nb">
