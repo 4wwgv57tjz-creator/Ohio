@@ -250,6 +250,27 @@ export const sfx = {
       default: [[392, 0.17], [370, 0.17], [330, 0.42]].forEach(([f, d], i) => tone(f, d, { type: 'triangle', vol: 0.18, slide: i === 2 ? -90 : -14, delay: i * 0.19 }));
     }
   },
+  // ----- «Michigan angriper!» (raid.js) -----
+  raid(kind, n = 0) {
+    const r = 0.94 + Math.random() * 0.12;
+    switch (kind) {
+      case 'corn': tone(430 * r, 0.055, { type: 'triangle', vol: 0.15, slide: -190 }); burst(0.022, { vol: 0.32, freq: 2300 + n * 250, q: 1.4 }); break;
+      case 'gold': tone(980 * r, 0.09, { type: 'square', vol: 0.09, slide: 420 }); burst(0.03, { vol: 0.4, freq: 3600, q: 1.6 }); break;
+      case 'pea': tone(640 * r, 0.05, { type: 'triangle', vol: 0.1, slide: -240 }); break;
+      case 'hit': burst(0.03, { vol: 0.3, freq: 850 * r, q: 1.1 }); break;
+      case 'pop': tone(360 * r, 0.05, { type: 'triangle', vol: 0.13, slide: 420 }); burst(0.03, { vol: 0.34, freq: 1500 * r, q: 1 }); break;
+      case 'kill': tone(300 * 1.09 ** n, 0.1, { type: 'square', vol: 0.09, slide: 260 }); burst(0.05, { vol: 0.42, freq: 1300, q: 0.9 }); break;
+      case 'breach': burst(0.16, { vol: 1, freq: 620, q: 0.7 }); burst(0.07, { vol: 0.7, freq: 1900, q: 1.2, delay: 0.03 }); tone(150, 0.26, { type: 'square', vol: 0.18, slide: -80 }); tone(330, 0.24, { type: 'sawtooth', vol: 0.09, slide: -190, delay: 0.06 }); break;
+      case 'wave': [196, 262].forEach((f, i) => { tone(f, i ? 0.5 : 0.17, { type: 'sawtooth', vol: 0.12, delay: i * 0.19, attack: 0.02 }); tone(f * 1.5, i ? 0.5 : 0.17, { type: 'triangle', vol: 0.08, delay: i * 0.19, attack: 0.02 }); }); break;
+      case 'boss': [131, 131, 104].forEach((f, i) => { tone(f, i === 2 ? 0.8 : 0.2, { type: 'sawtooth', vol: 0.17, delay: i * 0.24, attack: 0.02 }); tone(f * 1.5, i === 2 ? 0.8 : 0.2, { type: 'square', vol: 0.06, delay: i * 0.24, attack: 0.02 }); }); noise(0.9, { vol: 0.5, freq: 420, delay: 0.5 }); break;
+      case 'clear': [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, { type: 'square', vol: 0.1, delay: i * 0.075 })); break;
+      case 'card': [392, 587, 784].forEach((f, i) => tone(f, 0.16, { type: 'triangle', vol: 0.2, delay: i * 0.06 })); sparkle(5, 0.14); break;
+      case 'bolt': burst(0.06, { vol: 1, freq: 5200, q: 0.6 }); noise(0.7, { vol: 0.85, freq: 700, delay: 0.03 }); break;
+      case 'mower': [0, 0.09, 0.18, 0.27, 0.36, 0.45, 0.54, 0.63, 0.72].forEach((d, i) => tone(72 + (i % 2) * 11, 0.1, { type: 'sawtooth', vol: 0.15, delay: d })); noise(0.9, { vol: 0.28, freq: 900 }); break;
+      case 'alarm': [0, 0.42].forEach((d) => { tone(520, 0.21, { type: 'sawtooth', vol: 0.13, slide: 330, delay: d }); tone(850, 0.21, { type: 'sawtooth', vol: 0.13, slide: -330, delay: d + 0.21 }); }); break;
+      default: [392, 370, 349, 262].forEach((f, i) => tone(f, i === 3 ? 0.6 : 0.2, { type: 'sawtooth', vol: 0.12, slide: i === 3 ? -40 : 0, delay: i * 0.21, attack: 0.02 }));
+    }
+  },
   // ----- vriene i kampene (twists.js) -----
   tw(kind) {
     switch (kind) {

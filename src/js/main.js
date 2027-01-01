@@ -21,6 +21,10 @@ import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, 
 import { createField } from './battlefx.js';
 import { createHappen, HAPPENINGS } from './happen.js';
 import { createSky, SKY_SAY } from './sky.js';
+import { openRaid, raidText } from './raid.js';
+import { GOAL as RAID_GOAL, waveSeconds } from './raidsim.js';
+import { cannonArt, RAID_ART } from './raidart.js';
+import { RAID_SAY } from './raidtext.js';
 import { TWISTS, twistOf, twistIcon, createTwist, TWIST_REGIONS } from './twists.js';
 import * as G from './goals.js';
 import { trophyArt } from './trophyart.js';
@@ -556,6 +560,7 @@ function townHTML(era) {
       ${town.plots.map((p) => spotHTML(p, fresh(p))).join('')}
       <button class="hq hq-fx-${hqFx()}" id="hq" type="button" aria-label="${t('tap_hint')}">${A.hq(era.hq)}${hqInsideHTML(era)}</button>
       <span id="paper-slot">${paperBoxHTML()}</span>
+      <span id="cannon-slot">${cannonHTML()}</span>
       <div class="townsfolk" id="townsfolk">${townsfolkHTML()}</div>
       <div class="hq-spot" id="stage-extras">${stageExtrasHTML()}</div>
       <div id="town-bubs">${Object.keys(town.bubs).map(bubHTML).join('')}</div>
@@ -790,6 +795,7 @@ function renderBase() {
   </div>`;
   setupTown();
   happen.attach();
+  if (raidOn) showAlarm();
   if (town.sel && plotOf(town.sel)) openTownPanel(town.sel); else town.sel = '';
   const hq = $('#hq');
   hq.addEventListener('pointerdown', onTap);
@@ -828,6 +834,8 @@ const happen = createHappen({
 // Trykket på et påfunn skal ikke også åpne huset bak når figuren er borte før fingeren løftes
 let hpTap = null;
 document.addEventListener('click', (e) => {
+  // et bomtrykk mens noe skjer skal ikke åpne huset, avisa eller kanonen bak: et vindu ville avbrutt hele påfunnet
+  if (e.detail && happen.active() && e.target.closest?.('[data-action="spot"],[data-action="paper"],[data-action="cannon"]')) { hpTap = null; e.stopPropagation(); e.preventDefault(); return; }
   if (!hpTap || !e.detail || performance.now() - hpTap.at > 700 || Math.hypot(e.clientX - hpTap.x, e.clientY - hpTap.y) > 26) return;
   hpTap = null; e.stopPropagation(); e.preventDefault();
 }, true);
@@ -836,12 +844,92 @@ let hpWait = 18 + Math.random() * 10; // sekunder på basen til neste påfunn
 function runHappen(dt) {
   const calm = tab === 'base' && !modalCount && !document.hidden && !$('.battle');
   if (calm) sky.tick(dt);
+  runRaid(dt, calm);
   if (happen.active()) { if (calm) happen.tick(dt); else { happen.stop(); hpWait = Math.max(hpWait, 14); } return; }
-  if (!calm || NOAUTO || S.tut < 5 || reducedMotion()) return;
+  if (!calm || NOAUTO || S.tut < 5 || reducedMotion() || raidOn) return;
   hpWait -= dt;
   if (hpWait > 0) return;
   hpWait = 48 + Math.random() * 34;
   happen.start();
+}
+
+// ---------------- MICHIGAN ANGRIPER ----------------
+// Hvert sjuende minutt eller så kommer jervene fra Michigan for å ta maisen. Da ringer alarmen, og man kan forsvare byen med
+// maiskanonen (raid.js). Lar man være, skjer det ingenting. Kanonen står ved siden av hovedkvarteret, så man kan øve når man vil.
+const RAID_ALARM = 55; // så lenge alarmen varer, i sekunder på basen
+const RAID_PRIZES = [[3, 5, ''], [5, 15, 'wood'], [8, 12, ''], [10, 25, 'gold'], [13, 20, ''], [15, 50, 'gold'], [20, 80, 'cosmic']]; // første gang man når bølgen: edelstener og kasse
+let raidOn = 0, raidWait = 90 + Math.random() * 60, raid = null;
+const raidTx = (k, v) => raidText(getLang(), k, v);
+const raidOpen = () => S.tut >= 5 && S.stats.won >= 2;
+const cannonHTML = () => (raidOpen() ? `<button type="button" class="cannon-spot${raidOn ? ' alarm' : ''}" data-action="cannon" aria-label="${raidTx('cannon')}">${cannonArt()}<i>!</i></button>` : '');
+function refreshCannon() { const el = $('#cannon-slot'), h = cannonHTML(); if (el && el.dataset.on !== `${!!h}${!!raidOn}`) { el.dataset.on = `${!!h}${!!raidOn}`; el.innerHTML = h; } }
+function raidAlarm() {
+  raidOn = RAID_ALARM; closeTownPanel(); hushToasts(); refreshCannon(); sfx.raid('alarm'); if (S.settings.vibrate) buzz(60);
+  genSay(L((RAID_SAY[S.general] || RAID_SAY.buckeye).start), 4200, true); genReact('jump');
+  showAlarm();
+}
+function showAlarm() {
+  $('.raid-alarm')?.remove();
+  const w = $('.stage-wrap'); if (!w || !raidOn) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'raid-alarm'; b.dataset.action = 'raid-go';
+  b.innerHTML = `<span class="ra-art">${RAID_ART.grunt(S.era)}</span><span class="ra-txt"><b>${raidTx(ERAS[S.era].space ? 'alarmSpace' : 'alarm')}</b><small>${raidTx('alarmSub')}</small></span><span class="ra-go">${raidTx('defend')}</span><i class="ra-bar"><i style="width:${(raidOn / RAID_ALARM) * 100}%"></i></i>`;
+  w.appendChild(b);
+}
+function endAlarm() { raidOn = 0; $('.raid-alarm')?.remove(); refreshCannon(); }
+function runRaid(dt, calm) {
+  if (raidOn) {
+    if (!calm) return;
+    raidOn -= dt;
+    const i = $('.ra-bar i'); if (i) i.style.width = Math.max(0, (raidOn / RAID_ALARM) * 100) + '%'; else showAlarm();
+    if (raidOn <= 0) { endAlarm(); raidWait = 260 + Math.random() * 120; toast(raidTx('gone')); }
+    return;
+  }
+  if (NOAUTO || !raidOpen() || document.hidden || $('.battle')) return;
+  raidWait -= dt;
+  if (raidWait > 0 || !calm || happen.active() || EV.currentEvent(S) || town.sel) return;
+  raidWait = 380 + Math.random() * 120;
+  refreshCannon(); raidAlarm();
+}
+const nextPrize = () => RAID_PRIZES.find(([w]) => w > (S.raid.best || 0));
+function openCannon() {
+  if (raidOn) { startRaid(false); return; }
+  const p = nextPrize(), best = S.raid.best;
+  openModal(`<div class="modal-head"><h2 class="h2">${raidTx('cannon')}</h2><button type="button" class="icon-btn" data-action="close" aria-label="${t('close')}">${ico('close')}</button></div>
+    <div class="cannon-top"><span class="ct-art">${cannonArt()}</span><div><b>${best ? raidTx('best', { n: best }) : raidTx('noBest')}</b>${p ? `<span class="ct-next">${raidTx('next', { n: p[0] })}<em>${ico('gem')}${p[1]}${p[2] ? ` + ${ico('crate')}` : ''}</em></span>` : ''}</div></div>
+    <p class="muted">${raidTx('cannonText')}</p><button type="button" class="btn btn-gold wide" data-action="raid-practice">${ico('target')} ${raidTx('practice')}</button>`, 'cannon-modal');
+}
+function startRaid(practice) {
+  if (raid || $('.battle')) return;
+  endAlarm(); happen.stop(); unlockAudio(); closeTownPanel();
+  if (!practice) raidWait = 380 + Math.random() * 120;
+  modalCount++; hushToasts();
+  const era = ERAS[S.era], base = Math.max(12, E.baseIncome(S)), here = regionsOfEra(S.era), r = here.filter((x) => S.conquered[x.id]).pop() || here[0];
+  const own = BUILDINGS.filter((b) => S.buildings[b.id] > 0).slice(-4).map((b) => A.buildingArt(b.id)), town4 = [own[0] || '', own[2] || '', A.hq(era.hq), own[1] || '', own[3] || ''];
+  const first = !S.raid.n; let sum = 0;
+  raid = openRaid({
+    root: $('#overlay-root'), region: r, era: S.era, space: !!era.space, reduced: reducedMotion(), lang: getLang(), gen: S.general, body: A.mascot('happy'), face: (m) => miniGeneral(m === 'win' ? 'happy' : 'sad'), town: town4, ico, sfx, practice, first,
+    vib: (n) => { if (S.settings.vibrate) buzz(n); },
+    pay(share, wave, rich) { const v = base * waveSeconds(wave) * share * (practice ? 1 : 3) * (1 + 0.4 * rich); S.money += v; S.totalEarned += v; sum += v; return '+' + money(v); },
+    total: () => money(sum),
+    music: () => music(),
+    video: M.adsEnabled() ? (go) => watchAd('raid', go) : null,
+    finish(res) {
+      const lines = [], old = S.raid.best || 0;
+      S.raid.n++; S.raid.best = Math.max(old, res.waves); if (res.won && !practice) S.raid.saved++;
+      S.stats.raidWaves = (S.stats.raidWaves || 0) + res.waves; S.stats.raidKills = (S.stats.raidKills || 0) + res.kills;
+      for (const [w, n, crate] of RAID_PRIZES) if (w > old && w <= res.waves) { S.gems += n; lines.push(`${raidTx('wave', { n: w })}: ${ico('gem')}+${n}`); if (crate) { C.addCrate(S, crate); lines.push(`${ico('crate')} ${esc(L(C.CRATE_BY_ID[crate].name))}`); } }
+      if (res.won && !practice) { S.gems += 5; lines.push(`${ico('gem')}+5`); }
+      persist();
+      return { record: res.waves > old && res.waves > 0, lines };
+    },
+    close(again) {
+      raid = null; modalCount = Math.max(0, modalCount - 1); hideBehind(false);
+      if (again) { startRaid(true); return; }
+      renderTab(); updateHUD(); updateBadges(); music(); persist(); checkGoals(); maybeInterstitial();
+    },
+  });
+  setTimeout(() => { if (raid) hideBehind(true); }, 320);
 }
 
 // ---------------- OPPDRAG OG TROFEER ----------------
@@ -3847,6 +3935,7 @@ function socialSettingsHTML() {
 const DEV_SOUNDS = [
   ['Skudd', [...UNITS.map((u) => 'gun:' + u.id), 'gun:foe']],
   ['Kamp', ['hit', 'pew', 'boom', 'alarm', 'shield', 'shieldUp', 'laser', 'nuts', 'bribe', 'star:1', 'star:3', 'march', 'victory', 'defeat', 'fanfare']],
+  ['Maiskanonen', ['corn', 'gold', 'pea', 'hit', 'pop', 'kill', 'breach', 'wave', 'boss', 'clear', 'card', 'bolt', 'mower', 'alarm', 'lose'].map((k) => 'raid:' + k)],
   ['Vrier', ['crack', 'klang', 'monkey', 'stone', 'meteor'].map((k) => 'tw:' + k)],
   ['Musikk (trykk igjen for å stoppe)', SONG_IDS.map((id) => 'song:' + id)],
   ['Sjefene', [...Object.values(BOSSES).map((b) => 'roar:' + b.id), 'toss', 'whistle', 'launch']],
@@ -3879,6 +3968,7 @@ function devPanelHTML() {
     <div class="dev-info" id="dev-info">${devInfoHTML()}</div>
     ${sec('Ressurser', btn('money1h', '+1 time inntekt') + btn('money1d', '+1 døgn inntekt') + btn('gems', '+1000 edelstener') + btn('medals', '+10 medaljer') + btn('crates', '+3 av hver kasse') + btn('pus', 'Alle powerups ×3') + btn('skins', 'Alle skins') + btn('tapmax', 'Maks trykk-kraft'))}
     ${sec('Hær og kamp', btn('army10', '+10 beste enhet') + btn('army100', '+100 beste enhet') + btn('armywin', 'Nok hær til 100 %') + btn('armyweak', 'Nesten ingen hær') + btn('conquer', 'Ta valgt fiende nå') + btn('bossfight', 'Kjemp mot sjefen'))}
+    ${sec('Michigan angriper', btn('raid', 'Alarm', ' data-r="alarm"') + btn('raid', 'Angrep', ' data-r="go"') + btn('raid', 'Øvelse', ' data-r="practice"') + btn('raid', 'Bølge 5 (sjef)', ' data-r="5"') + btn('raid', 'Bølge 10 med kort', ' data-r="10"') + btn('raid', 'Robot spiller', ' data-r="bot"'))}
     ${sec('Kamp med vri', TWISTS.map((x) => btn('twist', esc(L(x.name)), ` data-w="${x.id}"`)).join(''))}
     ${sec('Kapittel', ERAS.map((e, i) => btn('era', `${i + 1}. ${esc(L(e.name))}`, ` data-n="${i}"`)).join('') + btn('winall1', 'Ta alle unntatt én') + btn('finishera', 'Fullfør kapittelet') + btn('prestige', 'Klar for prestisje') + btn('prestigeplus', 'Prestisje +1'))}
     ${sec('Basen', `<select id="dev-ev" class="dev-select" aria-label="Hendelse">${EV.EVENTS.map((x) => `<option value="${x.id}">${esc(L(x.title))}</option>`).join('')}</select>` + btn('event', 'Start hendelsen') + btn('eventrnd', 'Tilfeldig hendelse') + btn('daily', 'Daglig bonus igjen') + btn('daily7', 'Dag 7 i dag') + btn('crate', 'Forsyningskasse') + btn('quip', 'Generalen sier noe') + btn('combo', 'Kombo ×3') + btn('crit', 'Neste trykk: kritisk') + btn('mega', 'Neste trykk: mega') + btn('away1', 'Borte i 1 time') + btn('away8', 'Borte i 8 timer') + btn('goalsdone', 'Oppdragene er klare') + btn('trophies', 'Alle trofeer'))}
@@ -4017,6 +4107,16 @@ function devAction(id, btn) {
     case 'daily': S.daily = { ...S.daily, last: D.prevDay(new Date()) }; refreshDailyBtn(); break;
     case 'daily7': S.daily = { last: D.prevDay(new Date()), streak: 6, total: S.daily.total || 0 }; refreshDailyBtn(); close = true; setTimeout(openDaily, 150); break;
     case 'crate': nextCrate = 0; close = true; break;
+    case 'raid': {
+      const k = btn.dataset.r; close = true; S.tut = Math.max(S.tut, 5); S.stats.won = Math.max(2, S.stats.won); setTab('base');
+      setTimeout(() => {
+        if (k === 'alarm') { refreshCannon(); raidAlarm(); return; }
+        startRaid(k === 'practice');
+        if (k === '10') for (const c of ['dmg', 'rate', 'multi', 'pop', 'goose', 'storm', 'cow', 'tractor', 'helper']) raid.card(c, 2);
+        if (+k) raid.wave(+k); if (k === 'bot') raid.bot({ react: 0.25, err: 14, cards: true });
+      }, 250);
+      break;
+    }
     case 'twist': { const id2 = TWIST_REGIONS.find((q) => twistOf(q).id === btn.dataset.w); S.stats['twn_' + btn.dataset.w] = 0; devEra(REGION_BY_ID[id2].era); devArmy(id2, 1.15); close = true; setTimeout(() => startBattle(id2), 200); break; }
     case 'happen': { const hid = btn.dataset.h; close = true; setTab('base'); setTimeout(() => happen.start(hid), 250); break; }
     case 'sky': { const k = btn.dataset.k; close = true; setTab('base'); if (k === 'rain' || k === 'snow') sky.setWet(k, 40); else if (k === 'bow') sky.bow(); else if (k === 'dry') sky.setWet(''); else sky.set(k); break; }
@@ -4400,6 +4500,9 @@ function onAction(e) {
     }
     case 'attack': openDeploy(btn.dataset.id); break;
     case 'note-ok': noteOk(btn); break;
+    case 'cannon': sfx.click(); openCannon(); break;
+    case 'raid-go': startRaid(false); break;
+    case 'raid-practice': closeModal(btn); startRaid(true); break;
     case 'paper': if (modalCount) break; btn.closest('.toast')?.remove(); openPaper(btn.dataset.id || ''); break;
     case 'select': selectRegion(btn.dataset.id); break;
     case 'spot': tapSpot(btn); break;
@@ -4734,6 +4837,7 @@ function boot(hotData) {
       field: () => battleFx && battleFx.counts,
       army: (id, power) => { devArmy(id, power); return E.chanceFor(S, id); },
       twist: (id) => twistOf(id)?.id || '',
+      raid: (cmd, a, b) => { if (cmd === 'alarm') { refreshCannon(); raidAlarm(); } else if (cmd === 'go' || cmd === 'practice') startRaid(cmd === 'practice'); else if (cmd === 'left') return raidOn; else if (cmd === 'end') raidOn = 0.01; else if (raid && cmd) return raid[cmd]?.(a, b); return raid ? raid.info() : null; },
       ownAll: () => { for (const k of C.SKINS) if (!k.prestige) S.skins.owned[k.id] = S.skins.owned[k.id] || 1; },
     };
     // teller hvilke lyder som spilles (for automatiske tester)

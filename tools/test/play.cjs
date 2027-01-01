@@ -265,6 +265,37 @@ const TESTS = {
     const swipe = async (x1, y1, x2, y2) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x1, y: y1 }] }); for (let i = 1; i <= 10; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x1 + ((x2 - x1) * i) / 10, y: y1 + ((y2 - y1) * i) / 10 }] }); await T.wait(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await T.wait(450); };
     const o = await off(); await swipe(195, 330, 130, 334); T.ok('sveip på hovedkvarteret flytter ikke byen', Math.abs((await off()) - o) < 2); await swipe(370, 262, 120, 264); T.ok('sveip på byen flytter den', (await off()) - o > 100, (await off()) - o);
   },
+  // Michigan angriper: alarmen, siktet, kortene, videoen som gir nye hjerter, premiene, og at ingenting kan gå tapt
+  async michigan(T, size, lang) {
+    const p = await T.open({ size, lang }); await T.start({ gen: lang === 'en' ? 'zorgon' : 'drip' }); await T.chapter(lang === 'en' ? 5 : 1, { trophies: {} }); await T.wait(500); await T.clear();
+    const R = (c, a, b) => T.run(([c, a, b]) => window.__ohio.raid(c, a, b), [c, a, b]), W = Number(size.split('x')[0]);
+    // alarmen: å la være koster ingenting
+    const m0 = await T.state('money'); await R('alarm'); await T.wait(300); T.ok('alarmen vises', (await p.locator('.raid-alarm').innerText()).length > 20); T.ok('kanonen varsler', await p.locator('.cannon-spot.alarm').count() === 1);
+    await R('end'); await T.wait(300); T.ok('å la være koster ingenting', !(await p.locator('.raid-alarm').count()) && (await T.state('money')) >= m0 && !(await R()));
+    // på ordentlig: trykk på alarmen, sikt med fingeren
+    await R('alarm'); await T.wait(500); await p.locator('.raid-alarm').click(); await T.wait(700); T.ok('trykk på alarmen starter forsvaret', !!(await R()) && await p.locator('.raid-hint').isVisible());
+    const cd = await T.ctx.newCDPSession(p), touch = (type, x, y) => cd.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', W * 0.2, 300); await T.wait(350); const left = (await R()).ang; await touch('touchMove', W * 0.5, 280); await touch('touchMove', W * 0.85, 300); await T.wait(450); const right = (await R()).ang; await touch('touchEnd');
+    T.ok('kanonen følger fingeren', left < -1.75 && right > -1.4, `${left.toFixed(2)} → ${right.toFixed(2)}`); await T.wait(400); T.ok('hintet forsvinner', !(await p.locator('.raid-hint').isVisible()));
+    // roboten sikter, vi velger kort med trykk
+    await R('bot', { react: 0.12, err: 6 }); await R('speed', 5); const bad = []; let cards = 0, x;
+    for (let i = 0; i < 300; i++) {
+      x = await R(); if (!x || x.ended || x.cleared >= 5) break;
+      if (x.panel === 'cards') { await T.wait(420); for (const q of await T.run(lint)) bad.push(q); const box = await p.locator('.raid-panel').boundingBox(); if (box.y < 0 || box.y + box.height > T.h) bad.push('kortene får ikke plass: ' + JSON.stringify(box)); if (lang === 'en') { const w = (await p.locator('.raid-panel').innerText()).match(/[^\n]*[æøåÆØÅ][^\n]*/); if (w) bad.push(w[0]); } await T.shot('kort' + x.wave); await p.locator('.raid-card').nth(i % 3).click(); cards++; await T.wait(450); }
+      await T.wait(110);
+    }
+    T.ok('fem bølger redder byen', x && x.cleared === 5, JSON.stringify(x)); T.ok('ett kort etter hver bølge', cards === 4, cards); T.ok('kortene ser riktige ut', !bad.length, [...new Set(bad)].slice(0, 4).join(' | '));
+    const g0 = await T.state('gems'), c0 = Object.values((await T.state('crates')).inv).reduce((a, n) => a + n, 0);
+    await T.wait(1700); await p.locator('.rp-stop').click(); await T.wait(500); const end = await p.locator('.raid-panel.end').innerText(); T.ok('resultatet viser rekorden og premiene', /rekord|record/i.test(end) && /\+15/.test(end), end.replace(/\s+/g, ' ').slice(0, 160)); await T.shot('slutt'); if (lang === 'en') T.ok('resultatet er på engelsk', !/[æøå]/i.test(end));
+    let s = await T.state(); T.ok('edelstener, kasse og rekord er lagret', s.gems === g0 + 25 && Object.values(s.crates.inv).reduce((a, n) => a + n, 0) === c0 + 1 && s.raid.best === 5 && s.raid.n === 1 && s.raid.saved === 1 && s.money > m0, JSON.stringify([s.gems - g0, s.raid]));
+    await p.locator('[data-r="done"]').click(); await T.wait(500); T.ok('tilbake i byen', !(await p.locator('.raid').count()) && await p.locator('#hq').isVisible()); await T.clear();
+    // øvelse fra kanonen: å tape koster ingenting, og en video gir tre nye hjerter
+    await p.locator('.cannon-spot').click({ force: true }); await T.wait(300); T.ok('kanonen viser rekorden', /5/.test(await p.locator('.cannon-modal').innerText())); await p.locator('[data-action="raid-practice"]').click(); await T.wait(1100);
+    await R('bot', { react: 9, err: 1 }); await R('wave', 12); await R('hurt', 4); const m1 = await T.state('money'); await R('speed', 6); for (let i = 0; i < 80 && (await R()).panel !== 'end'; i++) await T.wait(100);
+    x = await R(); T.ok('når gjerdet ryker, er det slutt', x.ended && x.hearts === 0); await T.wait(450);
+    if (await p.locator('[data-r="video"]').count()) { await p.locator('[data-r="video"]').click(); for (let i = 0; i < 90 && (await R()).ended; i++) { const b = p.locator('[data-action="ad-close"], .ad-close, [data-ad="close"], [data-ad="done"]'); if (await b.count()) await b.first().click({ timeout: 400 }).catch(() => {}); await T.wait(150); } x = await R(); T.ok('video gir nye hjerter', !x.ended && x.hearts > 0, JSON.stringify(x)); for (let i = 0; i < 80 && !(await R()).ended; i++) await T.wait(100); await T.wait(700); T.ok('videoen tilbys bare én gang', !(await p.locator('[data-r="video"]').count())); }
+    await p.locator('[data-r="done"]').click(); await T.wait(400); s = await T.state(); T.ok('å tape koster ingenting', s.money >= m1 && s.raid.best >= 5 && s.raid.n === 2 && s.raid.saved === 1, JSON.stringify(s.raid)); T.ok('ingenting ligger igjen', !(await p.locator('.raid').count()) && !(await R()));
+  },
   // vriene i kampene: forklares første gang, kan aldri snu en kamp man har fått lovet, og kan spilles med vanlige trykk
   async vrier(T, ids, lang) {
     const p = await T.open({ lang }); await T.start(); const S0 = { cows: ['toledo', 0], drops: ['midwest', 1], ice: ['alaska', 1], monkey: ['colombia', 3], wall: ['peru', 3], meteors: ['moon', 5], bubble: ['zorg', 6] };
@@ -306,6 +337,8 @@ const TESTS = {
       for (let i = 0; i < 90; i++) { const x = await now(); if (!x) break; last = x; await T.wait(100); }
       T.ok(`${id}: går over av seg selv`, last && last.over && !last.won && !(await now()) && !(await p.locator('.happen, .hp-msg').count()), JSON.stringify(last)); T.ok(`${id}: koster ingenting`, (await money()) >= m0 && (await T.state('gems')) >= g0);
       const wins = (await T.state('stats')).happ || 0; await T.run((id) => window.__ohio.happen(id), id); T.ok(`${id}: sier hva man skal gjøre`, (await p.locator('.hp-msg').innerText()).length > 8);
+      // et bomtrykk på noe bak skal ikke åpne et vindu, for det ville avbrutt påfunnet
+      for (const q of ['.cannon-spot', '[data-action="spot"]', '#paper-slot [data-action]']) { const l = p.locator(q).first(); if (await l.count()) await l.dispatchEvent('click', { detail: 1 }); } T.ok(`${id}: bomtrykk avbryter ikke`, !!(await now()) && !(await p.locator('.modal').count()) && !(await p.locator('#town-panel').isVisible()));
       for (let i = 0; i < 160; i++) {
         const x = await now(); if (!x) break; last = x;
         // trykk på noe man kan nå, slik en spiller ville gjort
@@ -402,6 +435,8 @@ const TESTS = {
     await T.wait(500); const town = await fps(true); T.ok('byen flyter', town.midt < 40, JSON.stringify(town));
     // det tyngste byen kan by på: natt, regn og et påfunn samtidig
     await T.chapter(3); await T.run(() => { const o = window.__ohio; o.sky('night'); o.sky('rain'); o.happen('rain'); }); await T.wait(1500); const wet = await fps(true); T.ok('natt, regn og påfunn flyter', wet.midt < 45, JSON.stringify(wet)); T.lines.push(`        natt, regn og påfunn ${wet.midt} ms per bilde`); await T.chapter(6);
+    // sent i kanonspillet, med mange jerver og alle kortene på banen
+    await T.run(() => { const r = window.__ohio.raid; r('go'); for (const c of ['multi', 'pop', 'goose', 'storm', 'cow', 'tractor', 'helper', 'fire', 'ice', 'syrup']) r('card', c, 3); r('wave', 14); r('bot', { react: 0.2, err: 12 }); }); await T.wait(4200); const corn = await fps(false); T.ok('maiskanonen flyter', corn.midt < 45, JSON.stringify(corn)); T.lines.push(`        maiskanonen, bølge 14: ${corn.midt} ms per bilde (treg ${corn.treg})`); await T.run(() => window.__ohio.raid('close')); await T.wait(400);
     await T.run(() => window.__ohio.fight('mothership', 1.1)); await T.wait(2500); const war = await fps(false); T.ok('sjefskampen flyter', war.midt < 50, JSON.stringify(war)); T.lines.push(`        byen ${town.midt} ms per bilde, siste sjefskamp ${war.midt} ms (prosessor ×¼)`);
   },
 };
@@ -410,6 +445,7 @@ const RUNS = [
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
   ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
+  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'],
   ['vrier', 'cows,drops', 'nb'], ['vrier', 'ice,monkey', 'en'], ['vrier', 'wall,meteors', 'nb'], ['vrier', 'bubble', 'en'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];

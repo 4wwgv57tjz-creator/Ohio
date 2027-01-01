@@ -44,6 +44,7 @@ export function newState(name = '') {
     medalsEarned: 0,
     missions: { list: [], done: 0, given: 0, swapAt: 0, last: [] }, // oppdragene på basen (se goals.js)
     paper: 0, // siste utgave av Ohio-Posten som er lest
+    raid: { best: 0, n: 0, saved: 0 }, // «Michigan angriper!»: lengste rekke bølger, antall runder og ganger byen er reddet (beholdes ved prestisje)
     trophies: {}, // { id: når du fikk det } (beholdes ved prestisje)
     rank: 0, // største tittel byen har fått i denne runden (Grend, Landsby, By …)
     genSwitchAt: 0,
@@ -127,6 +128,8 @@ export function restore(data) {
     list: Array.isArray(ms.list) ? ms.list.filter((m) => m && typeof m === 'object').slice(0, 3) : [],
     done: whole(ms.done), given: whole(ms.given), swapAt: num(ms.swapAt), last: Array.isArray(ms.last) ? ms.last.slice(-4) : [],
   };
+  const rd = data.raid && typeof data.raid === 'object' ? data.raid : {};
+  s.raid = { best: whole(rd.best), n: whole(rd.n), saved: whole(rd.saved) };
   s.trophies = {};
   for (const [k, v] of Object.entries(data.trophies || {})) if (Number.isFinite(v)) s.trophies[k] = v;
   if (num(data.v) < 2) rebase(s);
@@ -662,6 +665,7 @@ export function prestigeReset(s) {
   n.bosses = { ...(s.bosses || {}) };
   n.trophies = { ...(s.trophies || {}) };
   n.paper = s.paper || 0;
+  n.raid = { ...n.raid, ...(s.raid || {}) };
   n.missions = { ...n.missions, done: s.missions.done, given: 99, last: s.missions.last }; // nye oppdrag, men tellingen fortsetter
   n.ev = { ...newEvState(), recent: (s.ev && s.ev.recent) || [], n: (s.ev && s.ev.n) || 0 }; // samme hendelse kommer ikke rett igjen
   n.settings.tactic = s.settings.tactic || 'normal';

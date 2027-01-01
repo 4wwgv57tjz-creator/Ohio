@@ -13,6 +13,9 @@ import * as C from '../../src/js/cosmetics.js';
 import * as VOICE from '../../src/js/voice.js';
 import * as TOWN from '../../src/js/town.js';
 import * as MU from '../../src/js/music.js';
+import * as RS from '../../src/js/raidsim.js';
+import { CARD_TXT, FOE_TIP, BOSS_NAMES, RAID_SAY, RAID_TXT } from '../../src/js/raidtext.js';
+import { raidCardArt, RAID_ART, ERA_HAT } from '../../src/js/raidart.js';
 import { TWISTS, TWIST_REGIONS, twistOf, twistIcon } from '../../src/js/twists.js';
 import { STR } from '../../src/js/i18n.js';
 import { REF } from '../../src/js/balance.js';
@@ -211,6 +214,31 @@ group('Lagring: gamle og ødelagte lagringer åpnes trygt', () => {
   ok('nytt univers: trofeer, avis og oppdrag følger med, resten starter på nytt', p.prestige === 1 && p.trophies.x === 1 && p.paper === 61 && p.flags.note === 1 && p.missions.done === 12 && p.era === 0 && !Object.keys(p.conquered).length);
 });
 
+group('Michigan angriper', () => {
+  const both = (n, x) => ok(`${n}: på begge språk`, x && x.nb && x.en && !/[æøå]/i.test(x.en), JSON.stringify(x));
+  for (const c of RS.CARDS) { ok(`${c.id}: har tekst og tegning`, CARD_TXT[c.id]?.length === 2 && /<svg/.test(raidCardArt(c.id)) && !/undefined|NaN/.test(raidCardArt(c.id))); CARD_TXT[c.id].forEach((x) => both(c.id, x)); }
+  Object.entries(FOE_TIP).forEach(([k, x]) => both(k, x)); BOSS_NAMES.forEach((x, i) => both('sjef ' + i, x)); Object.entries(RAID_TXT).forEach(([k, x]) => both(k, x));
+  for (const g of ['drip', 'buckeye', 'zorgon']) for (const k of ['start', 'hurt', 'boss', 'card', 'win', 'lose']) both(`${g} ${k}`, RAID_SAY[g][k]);
+  ERAS.forEach((_, e) => { for (const k of ['grunt', 'runner', 'brute', 'bomb', 'flyer', 'shield', 'bare']) ok(`tegning ${k} i kapittel ${e + 1}`, !/undefined|NaN/.test(RAID_ART[k](e)) && ERA_HAT[e]); });
+  const play = (seed, { bot = { react: 0.3, err: 18 }, stop = 60, H = 620 } = {}) => {
+    const g = RS.createRaid({ H, rnd: seeded(seed) }), kinds = new Set(), b = { ...bot }; let odd = '', boss = 0; g.start();
+    while (g.phase !== 'over' && g.t < 900 && g.cleared < stop) {
+      if (bot) RS.botStep(g, 1 / 40, b); g.step(1 / 40);
+      for (const e of g.ev) { if (e.k === 'spawn') { kinds.add(e.f.k); if (e.f.k === 'boss') boss++; } if (e.k === 'kill' && !(e.share >= 0 && e.share <= 1)) odd ||= 'andel ' + e.share; } g.ev.length = 0;
+      if (!odd && (g.hearts > g.max || g.hearts < 0 || !Number.isFinite(g.ang) || g.foes.some((f) => !Number.isFinite(f.x + f.y + f.hp)) || g.shots.length > 160 || g.foes.length > 90)) odd = JSON.stringify([g.wave, g.hearts, g.max, g.ang, g.shots.length, g.foes.length]);
+      if (g.phase === 'cards') { if (g.offer.length !== 3 || new Set(g.offer).size !== 3 || g.offer.some((id) => (g.cards[id] || 0) >= RS.CARD_BY_ID[id].max)) odd ||= 'kort ' + g.offer; if (g.pick('finnesikke')) odd ||= 'godtok et kort som ikke finnes'; g.pick(g.offer[seed % 3]); }
+    }
+    return { g, kinds, odd, boss };
+  };
+  const runs = Array.from({ length: 24 }, (_, i) => play(i * 97 + 5)), waves = runs.map((r) => r.g.cleared).sort((a, b) => a - b);
+  ok('ingenting blir ugyldig underveis', runs.every((r) => !r.odd), runs.map((r) => r.odd).filter(Boolean)[0]);
+  ok('de fleste redder byen', waves.filter((w) => w >= RS.GOAL).length >= 20, waves.join()); ok('men det er ikke uendelig', waves.at(-1) < 26 && waves[12] <= 15, waves.join());
+  ok('alle typene dukker opp', Object.keys(RS.FOES).every((k) => runs.some((r) => r.kinds.has(k))), [...new Set(runs.flatMap((r) => [...r.kinds]))].join());
+  ok('sjefen kommer hver femte bølge', runs.every((r) => r.boss === Math.floor(r.g.wave / RS.GOAL)));
+  const still = Array.from({ length: 8 }, (_, i) => play(i + 3, { bot: null }).g.cleared); ok('man må sikte selv', still.every((w) => w < RS.GOAL), still.join());
+  for (const H of [500, 620, 760]) { const w = Array.from({ length: 10 }, (_, i) => play(i * 31 + 7, { H }).g.cleared), a = w.reduce((x, y) => x + y, 0) / w.length; ok(`like vanskelig på en skjerm som er ${H} høy`, a > 6 && a < 14, a.toFixed(1)); }
+  const g = RS.createRaid({ rnd: seeded(4) }); g.start(); while (g.phase !== 'over' && g.t < 200) g.step(1 / 30); ok('nye hjerter etter en video', g.phase === 'over' && g.revive(3) && g.hearts === 3 && g.phase === 'wave' && !g.revive(3));
+});
 group('vrier', () => {
   const bosses = ERAS.map((_, e) => regionsOfEra(e).at(-1).id);
   for (const x of TWISTS) {

@@ -25,7 +25,7 @@ export function svgURL(svg, w, h, hue = 0) {
   }
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
 }
-function makeSprite(svg, px, dpr, o = {}) {
+export function makeSprite(svg, px, dpr, o = {}) {
   const vb = ((/viewBox="([^"]+)"/.exec(svg) || [])[1] || '0 0 100 100').trim().split(/[\s,]+/).map(Number);
   const w = Math.max(8, Math.round(px * dpr)), h = Math.max(8, Math.round((w * vb[3]) / vb[2]));
   const pad = o.glow ? Math.ceil(w * 0.13) : 0;
