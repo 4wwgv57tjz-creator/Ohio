@@ -296,6 +296,20 @@ const TESTS = {
     if (await p.locator('[data-r="video"]').count()) { await p.locator('[data-r="video"]').click(); for (let i = 0; i < 90 && (await R()).ended; i++) { const b = p.locator('[data-action="ad-close"], .ad-close, [data-ad="close"], [data-ad="done"]'); if (await b.count()) await b.first().click({ timeout: 400 }).catch(() => {}); await T.wait(150); } x = await R(); T.ok('video gir nye hjerter', !x.ended && x.hearts > 0, JSON.stringify(x)); for (let i = 0; i < 80 && !(await R()).ended; i++) await T.wait(100); await T.wait(700); T.ok('videoen tilbys bare én gang', !(await p.locator('[data-r="video"]').count())); }
     await p.locator('[data-r="done"]').click(); await T.wait(400); s = await T.state(); T.ok('å tape koster ingenting', s.money >= m1 && s.raid.best >= 5 && s.raid.n === 2 && s.raid.saved === 1, JSON.stringify(s.raid)); T.ok('ingenting ligger igjen', !(await p.locator('.raid').count()) && !(await R()));
   },
+  // en som trykker uten stans og ikke svarer innbyggeren, skal også få se det som skjer av seg selv
+  async travel(T) {
+    const p = await T.open({ size: '375x548', lang: 'nb', hash: '#debug' }); await T.start({ gen: 'buckeye' }); await T.chapter(0, { stats: { ...(await T.state('stats')), won: 1 } }); await T.clear();
+    await T.run(() => { const s = window.__ohio.state(); window.__ohio.event('hunger'); s.ev.cur.at -= 60e3; window.__ohio.raid('wait', 999); });
+    for (let i = 0; i < 30 && !(await p.locator('.daily-modal').count()); i++) await T.wait(100); await T.clear(); // den daglige bonusen kommer først
+    const q = await p.locator('#hq').boundingBox(), x = q.x + q.width / 2, y = q.y + q.height * 0.6, tap = async () => { await p.touchscreen.tap(x, y); await T.wait(70); }, t0 = Date.now(); let n = 0;
+    while (Date.now() - t0 < 26e3 && !(await p.locator('.pet-modal').count())) { await tap(); n++; }
+    const secs = (Date.now() - t0) / 1000; T.ok('kjæledyret kommer selv om man trykker hele tiden', await p.locator('.pet-modal').count() === 1 && secs < 25, `${secs.toFixed(1)} s, ${n} trykk`); for (let i = 0; i < 12; i++) await tap(); T.ok('trykkene lukker ikke vinduet', await p.locator('.pet-modal').count() === 1); await p.locator('.pet-modal .btn').click(); await T.wait(300);
+    await T.run(() => { window.__ohio.state().stats.won = 2; window.__ohio.raid('wait', 0.1); }); for (let i = 0; i < 160 && !(await p.locator('.raid-alarm').count()); i++) await T.wait(100); T.ok('alarmen kommer selv om innbyggeren ikke har fått svar', await p.locator('.raid-alarm').count() === 1 && await p.locator('.ev-citizen').count() === 1); await T.wait(700);
+    await T.run(() => window.__ohio.goalDone(0)); await p.waitForSelector('.toast', { timeout: 6000 }); await T.wait(450); const a = await p.locator('.raid-alarm').boundingBox(), b = await p.locator('.toast').first().boundingBox(); T.ok('beskjedene dekker ikke alarmen', b.y >= a.y + a.height - 1, `alarm til ${Math.round(a.y + a.height)}, beskjed fra ${Math.round(b.y)}`); await T.shot('alarm');
+    await p.click('#tab-build'); await T.wait(150); T.ok('ellers ligger de øverst', (await T.run(() => document.querySelector('#toasts').style.top)) === '');
+    // og påfunnene kommer selv om man bare er innom basen et par sekunder om gangen
+    await T.run(() => { window.__ohio.raid('end'); window.__ohio.raid('wait', 999); window.__ohio.happen('wait', 4); }); await p.click('#tab-base'); await T.wait(300); let seen = ''; for (let i = 0; i < 8 && !seen; i++) { await p.click('#tab-build'); await T.wait(900); await p.click('#tab-base'); for (let k = 0; k < 9 && !seen; k++) { await T.wait(200); seen = await T.run(() => { const h = window.__ohio.happening(); return h ? h.id || 'ja' : ''; }); } } T.ok('noe skjer i byen selv om man er på farten', !!seen, seen);
+  },
   // dyrene: dukker opp av seg selv, kan klappes og mates, og favoritten hjelper til i kamp
   async dyr(T, size, lang) {
     const en = lang === 'en', p = await T.open({ size, lang, hash: en ? '#debug&noauto' : '#debug' }); await T.start({ gen: en ? 'buckeye' : 'drip' }); await T.chapter(en ? 2 : 0, { trophies: {} });
@@ -503,7 +517,7 @@ const RUNS = [
   ['kamper', '390x664', 'nb'], ['kamper', '375x548', 'en'], ['sjefer', '0', '4'], ['sjefer', '4', '7'],
   ['forste', '390x664', 'nb'], ['forste', '375x548', 'en'], ['musikk'], ['avis', '390x664', 'nb'], ['avis', '375x548', 'en'], ['kjop'], ['byen'], ['oppdrag'],
   ['pafunn', 'ufo,thief,goose', '0', 'nb'], ['pafunn', 'fire,balloon,parcel', '2', 'en'], ['pafunn', 'moles,rain,stars', '5', 'nb'], ['himmel'],
-  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'], ['dyr', '390x664', 'nb'], ['dyr', '375x548', 'en'], ['tegneserie', '390x664', 'nb'], ['tegneserie', '375x548', 'en'],
+  ['michigan', '390x664', 'nb'], ['michigan', '375x548', 'en'], ['dyr', '390x664', 'nb'], ['dyr', '375x548', 'en'], ['travel'], ['tegneserie', '390x664', 'nb'], ['tegneserie', '375x548', 'en'],
   ['vrier', 'cows,drops', 'nb'], ['vrier', 'ice,monkey', 'en'], ['vrier', 'wall,meteors', 'nb'], ['vrier', 'bubble', 'en'],
   ['gammel', '390x664', 'nb'], ['gammel', '375x548', 'en'], ['utvikler', '0', '3'], ['utvikler', '1', '3'], ['utvikler', '2', '3'], ['rolig'], ['ramme', '390x664'],
 ];
@@ -511,6 +525,7 @@ const ALONE = [['ytelse']]; // måler fart, så den får maskinen for seg selv
 
 (async () => {
   const want = process.argv.slice(2), pick = (r) => !want.length || want.includes(r[0]) || want.includes(r.join(' '));
+  const none = want.filter((w) => ![...RUNS, ...ALONE].some((r) => r[0] === w || r.join(' ') === w)); if (none.length) { console.log('FEIL: ingen test heter ' + none.join(', ')); process.exit(1); } // ellers ser en skrivefeil ut som at alt er bra
   await serve();
   const t0 = Date.now(); let bad = 0, n = 0;
   const one = async (r) => {

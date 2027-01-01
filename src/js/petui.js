@@ -196,18 +196,24 @@ export function createPets(api) {
     s.treats = (s.treats || 0) + (one ? 2 : list.length); // noe å by på med en gang
     api.persist(); api.hud(); api.hush(); sfx.fanfare();
     setTimeout(() => sfx.pet(list[0].id), 620);
-    api.modal(one
+    const m = api.modal(one
       ? `<div class="pet-new"><div class="eyebrow">${tx('arrive')}</div><span class="pn-art">${petArt(one.id, 1)}</span><h2 class="h2">${esc(L(one.name))}</h2><small>${esc(L(one.kind))}</small><p>${esc(L(one.text))}</p><span class="pt-bonus">${bonus(one, 1)}</span><p class="muted">${tx('arriveTip')}</p><button type="button" class="btn btn-gold wide" data-action="close">${tx('home')}</button></div>`
       : `<div class="pet-new many"><h2 class="h2">${tx('arriveN', { n: list.length })}</h2><div class="pn-grid">${list.map((p) => `<span>${petArt(p.id, 1)}<b>${esc(L(p.name))}</b><i>${bonus(p, 1)}</i></span>`).join('')}</div><p class="muted">${tx('arriveTip')}</p><div class="pn-foot"><button type="button" class="btn btn-gold wide" data-action="close">${tx('homeN')}</button></div></div>`,
     'pet-modal quiet', () => { api.redraw(); api.goals(); });
+    m.style.pointerEvents = 'none'; setTimeout(() => { m.style.pointerEvents = ''; }, 600); // trykk som var ment for hovedkvarteret, skal ikke lukke vinduet
   }
-  let calmFor = 0;
+  // Et nytt dyr venter på en pause i trykkingen. Den som trykker uten stans, møter det likevel etter ti sekunder.
+  let calmFor = 0, look = 0, waited = 0;
   function tick(dt, calm) {
-    calmFor = calm ? calmFor + dt : 0;
-    if (calmFor < 1.4 || performance.now() - api.lastTap() < 1800) return;
-    calmFor = 0.4; // se etter igjen om et sekund
+    if (!calm) { calmFor = 0; return; }
+    calmFor += dt; look -= dt;
+    if (look > 0) return;
+    look = 0.5;
     const list = P.petReady(api.state());
-    if (list.length) welcome(list);
+    if (!list.length) { waited = 0; return; }
+    waited += 0.5;
+    if (calmFor < 1.4 || performance.now() - api.lastTap() < (waited < 5 ? 1800 : waited < 10 ? 700 : 0)) return;
+    waited = 0; welcome(list);
   }
   return { walkersHTML, walkers, stripHTML, strip, tap, panel, feed, fav, pack, buy, open, refresh, tick, welcome, openId, held: () => { api.persist(); strip(); } };
 }

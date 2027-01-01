@@ -20,9 +20,10 @@ tegneseriestil, og lydene og musikken lages direkte i nettleseren – det er ing
    skip.
 4. **Velg fiende**: du bestemmer selv hvem du kriger mot – alle fiendene i kapittelet du er i, i den rekkefølgen du
    vil. Trykk **Bytt fiende** på kortet «Neste mål» på Base for en liste med vinnersjanse, forsvar, terreng og belønning,
-   eller trykk på et område på kartet (eller **Bytt fiende** i områdearket). Du kan bytte så mange ganger du vil. **Kart**: trykk på et område, så havner det i angrepslinja rett under kartet –
-   trykk **Angrip!** der (linja står fast nederst på skjermen), eller trykk på fienden i linja for terreng og taktikk. Vinnersjansen vises i prosent og gjelder for en
-   automatisk plassering der du ikke gjør noe i kampen. Først med 1,8 ganger så stor hær som forsvaret er seieren
+   eller trykk på et område på kartet (eller **Bytt fiende** i områdearket). Du kan bytte så mange ganger du vil.
+   **Kart**: trykk på et område, så havner det i angrepslinja rett under kartet – trykk **Angrip!** der (linja står fast
+   nederst på skjermen), eller trykk på fienden i linja for terreng og taktikk. Vinnersjansen vises i prosent og gjelder
+   for en automatisk plassering der du ikke gjør noe i kampen. Først med 1,8 ganger så stor hær som forsvaret er seieren
    sikker. Taper du, blir fienden svekket – men svekkelsen bygges opp igjen over tid, og ingen fiende kan svekkes under
    40 %.
 5. **Plasser troppene**: før hver kamp fordeler du troppene på tre korridorer – venstre flanke, midten og høyre flanke.
@@ -34,7 +35,7 @@ tegneseriestil, og lydene og musikken lages direkte i nettleseren – det er ing
    kjøretøy (og fly gjør bare halv skade der), kystbatteri mot skip og fly mot fly. Du vinner ved å vinne korridorer som
    til sammen har over halvparten av fiendens styrke, så det kan lønne seg å samle styrken og ofre en korridor. Tropper du
    ikke plasserer, blir hjemme og kan ikke dø, og i korridorer du taper, mister du flere soldater. **Auto** fordeler etter
-   fiendens styrke, men tar ikke hensyn til svakheter. Fiendens oppstilling vises i områdearket, så du kan planlegge og
+   fiendens styrke, men tar ikke hensyn til svakheter. Brukte du Auto sist, står troppene klare neste gang. Fiendens oppstilling vises i områdearket, så du kan planlegge og
    bygge riktig hær på forhånd.
 6. **Kampen**: troppene står i korridorene du plasserte dem i, rykker fram når det går bra og faller når det går dårlig,
    på en slagmark som ligner stedet du kriger om (by, fjell, is, øyer, Mars …). Hæren din har liv som tappes av fiendens ild. Trykk på fiendene med røde sikter (treff på rad gir
@@ -43,13 +44,17 @@ tegneseriestil, og lydene og musikken lages direkte i nettleseren – det er ing
    **evne** én gang per kamp. **Trekk tilbake** avbryter kampen med færre tap, og **Hopp over** avgjør den med en gang.
    Uten innsats blir utfallet som vinnersjansen; god innsats gir seier oftere, færre tap og flere stjerner. Har du mye mer
    hær enn du trenger, går kampen fortere og gir flere stjerner av seg selv.
-7. **Stjerner**: en seier gir 1–3 stjerner etter hvor mye liv hæren har igjen (over halvparten gir tre). Stjernene gir
+7. **Vriene**: 41 av de 60 områdene har en egen vri – kuer du ikke må treffe, forsyninger i fallskjerm, frosne mål,
+   apekatter som stjeler artilleriet, festningsmurer, meteorer du kan slå tilbake og romskjold som går av og på. Vrien
+   forklares før de to første kampene med den, og står ellers på områdekortet. Liv du mister til en vri, får du tilbake
+   hvis det er det som avgjør, så vinnersjansen som vises, er fortsatt ærlig.
+8. **Stjerner**: en seier gir 1–3 stjerner etter hvor mye liv hæren har igjen (over halvparten gir tre). Stjernene gir
    **krigsbytte** (penger), **medaljer** til Krigsskolen, ekstra edelstener og sjanse for en gratis powerup.
-8. **Sjefen**: det siste området i hvert kapittel har en sjef (se [Kapitlene](#kapitlene)). Sjefer tåler mer, kaster ting du må
+9. **Sjefen**: det siste området i hvert kapittel har en sjef (se [Kapitlene](#kapitlene)). Sjefer tåler mer, kaster ting du må
    trykke bort før de lander (egg, burgere, ananas …), og blir sintere jo nærmere du er seieren. De slipper alltid fra seg
    en kasse og en powerup.
-9. Hvert område du erobrer gir mer inntekt. Ta alle områdene i et kapittel for å låse opp neste kapittel med
-   nye bygninger og enheter.
+10. Hvert område du erobrer gir mer inntekt. Ta alle områdene i et kapittel for å låse opp neste kapittel med
+    nye bygninger og enheter. Mellom kapitlene får du neste side i [tegneserien](#tegneserien).
 
 Tips:
 
@@ -57,9 +62,22 @@ Tips:
   «Til salgs»-skilt for å bygge noe nytt, og på myntene som spretter opp over husene. Med 1, 5, 10, 25 og 50 av samme slag
   blir det flere hus, og med flere innbyggere går bygda fra gårdsplass til galaktisk hovedstad (ti titler, med edelstener
   for hver).
-- **Oppdrag**: du har alltid tre små oppdrag (20 ulike slag, tilpasset kapitlet). Hvert gir edelstener, og hvert femte gir
+- **Påfunn**: cirka hvert minutt skjer det noe i byen som du kan trykke på – en UFO som vil ta kua, en vaskebjørn med
+  pengesekk, en gullgås, brann, en luftballong med gave, en mystisk pakke, muldvarper, maisregn eller et stjerneskudd. Ett
+  om gangen, og du mister aldri noe på å la dem være. Byen har også døgn og vær: solnedgang, natt med måne og lys i husene,
+  regn, snø og regnbue.
+- **Michigan angriper**: hvert sjuende minutt eller så går alarmen. Jervene fra Michigan kommer i bølger over jordet for å
+  ta maisen, og du forsvarer byen med **maiskanonen**: den skyter selv, og du sikter med fingeren. Mellom bølgene velger du
+  én av tre oppgraderinger (17 kort). Fem bølger redder byen, og etterpå kan du fortsette så lenge gjerdet holder. Hver femte
+  bølge er en sjef. Det koster ingenting å la alarmen være, og kanonen står ved hovedkvarteret, så du kan øve når du vil.
+- **Kjæledyr**: tolv dyr som dukker opp når du har gjort deg fortjent til dem – ungene til de sju sjefene, corn dog-hunden
+  Pinne (første seier), kalven Kalvin (50 kuer), vaskebjørnen Snik (stans tre tyver), jerven Avhopperen (fem bølger ved
+  maiskanonen) og kapybaraen Bare Rolig (150 edelstener). Klapp dem hver tredje time for en **godbit**, og hold inne for å
+  mate dem opp til nivå 10. Godbiter får du også av seire, påfunn og maiskanonen. Hvert dyr har sin egen lille bonus, og
+  **favoritten** går ved hovedkvarteret, kaster ting på fienden i kamp og heier på deg ved maiskanonen.
+- **Oppdrag**: du har alltid tre små oppdrag (23 ulike slag, tilpasset kapitlet). Hvert gir edelstener, og hvert femte gir
   en kasse. Et oppdrag du ikke liker, kan byttes ut hvert tredje minutt.
-- **Trofeer**: 54 trofeer i bronse, sølv, gull og diamant – to av dem er hemmelige. Hvert trofé gir edelstener og +1 %
+- **Trofeer**: 68 trofeer i bronse, sølv, gull og diamant – to av dem er hemmelige. Hvert trofé gir edelstener og +1 %
   inntekt for alltid.
 - **Ohio-Posten**: avisa i stativet ved hovedkvarteret kommer med ny utgave hver gang du tar et område, med egen
   overskrift for hvert av de 60 områdene. Overskriftene henger også som utklipp på kartet.
@@ -221,6 +239,14 @@ Koden for reklame og kjøp ligger samlet i `src/js/monetize.js`.
 | 6 | Solsystemet | Månen, Mars, Venus … Pluto, alle okkupert av romvesener | Romsoldat, romjager, laserkanon | Overblobb Glorp på Pluto |
 | 7 | Alien-galaksen | Seks alien-planeter og Keiser Zorgons moderskip | Mega-mech, Ohio-stjernen | Keiser Zorgon på moderskipet (er du Zorgon selv, møter du tvillingen) |
 
+### Tegneserien
+
+Historien fortelles i ni tegneseriesider på fire–fem ruter: Michigan kaller Ohio kjedelig, og generalen svarer med å ta
+over verden. Skiltet «Ohio slutter her» flyttes litt lenger for hvert kapittel. Det er én side før hvert kapittel, én når
+galaksen er vunnet og én når du starter i et nytt univers. Rutene dukker opp én og én, et trykk viser den neste, og
+**Hopp over** virker hele tiden. Generalen har på seg det du har valgt, og sier ting på sin egen måte. Sidene du har lest,
+ligger som snakkebobler på **Reisen** (Kart → Reisen), så du kan lese dem om igjen.
+
 ## Prestisje
 
 Når universet er erobret kan du ta **prestisje**: du starter på nytt som en liten bygd i Ohio, men med en prestisjestjerne
@@ -228,7 +254,7 @@ Når universet er erobret kan du ta **prestisje**: du starter på nytt som en li
 
 - +50 % inntekt og hærstyrke for alltid (★2 gir +100 %, ★3 +150 % osv.)
 - +300 edelstener og en kosmisk kasse
-- du beholder skins, kasser, edelstener, trofeer, venner, den daglige bonusrekka og reklamefri, mens bygninger, hær,
+- du beholder skins, kasser, edelstener, trofeer, kjæledyr, venner, den daglige bonusrekka og reklamefri, mens bygninger, hær,
   trykk-kraft og erobrede områder starter på nytt
 - eksklusive prestisje-skins som ikke finnes i kasser: Prestisjeflagg (★1), et prestisje-skin til hver general (★2),
   Stjernepalasset (★3) og Stjernehæren (★5)
@@ -298,7 +324,8 @@ Du kan også åpne `docs/index.html` direkte i en nettleser på PC-en.
 All lyd lages i nettleseren med Web Audio (ingen lydfiler, se `src/js/audio.js`): trykk, kritiske treff, kombo,
 kasser (risting, åpning og egen avsløringslyd for hver sjeldenhet), bla og ta i bruk skins, innbyggere (gås, robot,
 romvesen, barn, bestemor, bonde, kokk, soldat, ordfører og forsker), generalen som prater når den sier noe, hendelser
-(eget «ta-da» og «wah-wah» for bra og dårlig utfall), daglig bonus, fallskjermkasser, powerups som settes inn og går
+(eget «ta-da» og «wah-wah» for bra og dårlig utfall), påfunn i byen, maiskanonen, vriene i kampene, de tolv kjæledyrene
+(hvert med sin egen lyd), tegneserien, daglig bonus, fallskjermkasser, powerups som settes inn og går
 ut, kamp (hver troppetype har sin egen skytelyd – musket, hagle, maskingevær, automatgevær, kanon, minigun, raketter,
 skipskanon, dronezap, lasergevær, blaster, laserkanon, megakanon og kosmisk stråle – og troppene skyter salver over
 slagmarken med munningsflamme; i tillegg treff, alarm, skjold, artilleri, generalenes evner og en «pling» per
@@ -317,7 +344,7 @@ Lydeffekter og musikk slås av og på hver for seg i innstillingene.
 ## For utviklere
 
 Spillet er skrevet i ren JavaScript uten rammeverk. Byggesteget pakker alt (kode, stil, fonter) inn i én
-HTML-fil på rundt 900 KB (325 KB over nettet).
+HTML-fil på rundt 1,1 MB (400 KB over nettet).
 
 ```
 src/
@@ -331,6 +358,12 @@ src/
   js/battlefx.js  slagmarken: troppene, skuddene, eksplosjonene og sjefen (tegnes over kampen)
   js/scenery.js   landskapene kampene står i, laget av terrenget i området
   js/bosses.js    de sju sjefene: replikker, svake punkter og hva de kaster (tegningene er i bossart.js)
+  js/twists.js    de sju vriene i kampene, og hvilke områder som har dem
+  js/happen.js    påfunnene i byen: UFO, tyv, gullgås, brann … (tegningene er i happenart.js)
+  js/sky.js       døgn og vær i byen
+  js/raid.js      skjermen der Michigan angriper (reglene er i raidsim.js, tegningene i raidart.js, tekstene i raidtext.js)
+  js/pets.js      kjæledyrene: regler, bonuser og tekster (skjermen er i petui.js, tegningene i petart.js)
+  js/comics.js    tegneserien: ni sider satt sammen av tegningene fra resten av spillet
   js/goals.js     oppdrag og trofeer (tegningene av trofeene er i trophyart.js)
   js/news.js      Ohio-Posten: overskrifter og småsaker
   js/cosmetics.js generaler, skins, sjeldenhet og lootkasser (sjanser og garanti)
@@ -343,7 +376,7 @@ src/
   js/i18n.js      tekster og tallformatering
   js/audio.js     lydeffekter med Web Audio
   js/music.js     låtene (som noter) og spilleren som setter dem sammen
-  css/            tegneserietemaet (style.css først, så battle, goals, intro, news og town)
+  css/            tegneserietemaet (style.css først, så én fil per del av spillet i alfabetisk rekkefølge)
 tools/
   build.mjs       bygger docs/ (PWA) og dist/artifact.html
   build-maps.mjs  lager kartene fra US Census- og Natural Earth-data
@@ -377,9 +410,11 @@ npm run test:play    # spiller gjennom spillet i en ekte nettleser (et drøyt mi
 
 **Tester.** `npm test` sjekker reglene: at norsk og engelsk har de samme tekstene, at hvert område har en overskrift, at
 oppdragene passer kapitlet, at låtene har hele takter, at vinnersjansen som vises stemmer med hvor ofte man vinner, at
-«Beste kjøp» lønner seg, og at gamle og ødelagte lagringer åpnes trygt. `npm run test:play` bygger ikke selv, så kjør
+«Beste kjøp» lønner seg, at robotspillere kan forsvare byen mot Michigan, at ingen vri gjør kampene urettferdige, og at
+gamle og ødelagte lagringer åpnes trygt. `npm run test:play` bygger ikke selv, så kjør
 `npm run build` først. Den spiller som en ny spiller fra første trykk, går gjennom alle faner i alle kapitler i fire
-skjermstørrelser, vinner og taper kamper, slår alle sjefene, trykker på alt i utviklermodus og måler bilder per sekund på en
+skjermstørrelser, vinner og taper kamper, slår alle sjefene, tar seg av påfunn, kjæledyr og Michigan, blar gjennom hele
+tegneserien med alle generalene, trykker på alt i utviklermodus og måler bilder per sekund på en
 bremset prosessor. Den trenger Playwright (`npm i -g playwright && npx playwright install chromium`). Kjør bare noen av
 testene med navn: `npm test -- kamp` eller `npm run test:play -- musikk avis`, og få skjermbilder med
 `BILDER=bilder npm run test:play -- skjermer`.
@@ -399,7 +434,8 @@ spillet med `#dev` på slutten av adressen). Da kommer en verktøyknapp nede til
 edelstener, medaljer, kasser, powerups og alle skins; hær (beste enhet, nok til 100 % eller nesten ingenting) og «ta
 valgt fiende nå»; hopp til et hvilket som helst kapittel, kjemp mot sjefen, gjør oppdragene klare, ta alle trofeene,
 fullfør kapittelet og prestisje; start en bestemt eller
-tilfeldig hendelse, daglig bonus igjen eller dag 7, forsyningskasse, kombo og tvunget kritisk treff eller megakritt,
+tilfeldig hendelse, et påfunn, natt eller regn, en kamp med en bestemt vri, et angrep fra Michigan (også med en robot som
+spiller), et kjæledyr eller en side i tegneserien; daglig bonus igjen eller dag 7, forsyningskasse, kombo og tvunget kritisk treff eller megakritt,
 «borte i 1 eller 8 timer»; bytt general uten ventetid; test mellomreklame og belønningsreklame og slå reklamefri av
 og på; et lydbrett med alle lydene (blant annet alle skytelydene) og alle låtene, og en nivåmåler som viser om lyden
 faktisk spilles;
@@ -410,7 +446,8 @@ i innstillingene viser hvilken versjon av spillet du har, så du ser om en oppda
 For testing: åpne spillet med `#debug` på slutten av adressen. Da finnes `window.__ohio` i konsollen med
 hjelpere som `give(1e6)`, `gems(500)`, `power(100)`, `win()`, `era(4)`, `event('hunger')` (start en hendelse),
 `daily('', 0)` (nullstill daglig bonus), `combo(120)`, `gen('zorgon')`, `fight('columbus', 2)` (start en kamp med to ganger
-så stor hær som forsvaret), `goals()` og `music()`. Med `#debug&noauto` kommer det ingen
+så stor hær som forsvaret), `happen('ufo')`, `sky('night')`, `raid('go')`, `pets('give', 'goose')`, `comic(3)`, `goals()` og
+`music()`. Med `#debug&noauto` kommer det ingen
 hendelser eller daglig bonus-vindu av seg selv (nyttig i automatiske tester).
 
 ## Lisenser og kreditering

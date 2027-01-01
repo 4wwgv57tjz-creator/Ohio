@@ -20,9 +20,10 @@ import { sceneFor, sceneHTML, weatherFor, propArt, townFar, townSky } from './sc
 import { plotsOf, townHalf, landSVG, SPOTS, PLOT_W, HQ_HALF, population, RANKS, rankOf, paperBoxSVG } from './town.js';
 import { createField } from './battlefx.js';
 import { createHappen, HAPPENINGS } from './happen.js';
+import { HP_ART } from './happenart.js';
 import { createSky, SKY_SAY } from './sky.js';
 import { openRaid, raidText } from './raid.js';
-import { STRIPS, COMIC_TXT, COMIC_DEFS, comicHTML, comicSeen } from './comics.js';
+import { STRIPS, COMIC_TXT, COMIC_DEFS, comicHTML, comicSeen, panelSVG } from './comics.js';
 import * as PT from './pets.js';
 import { petArt } from './petart.js';
 import { createPets, petAmmo } from './petui.js';
@@ -526,7 +527,7 @@ function baseHeadHTML(era) {
   const bossWon = !!S.conquered[last.id];
   const small = pr.done - (bossWon ? 1 : 0);
   return `<div class="base-head pad">
-    <div class="bh-title"><div class="eyebrow">${t('chapter', { n: S.era + 1 })}${S.prestige ? ` · ${ico('star')} ${t('prestige_info', { p: S.prestige * 50 })}` : ''}</div>
+    <div class="bh-title"><div class="eyebrow">${t('chapter', { n: S.era + 1 })}${S.prestige ? ` · <span title="${esc(t('prestige_info', { p: S.prestige * 50 }))}">${ico('star')} ${t('prestige_short', { p: S.prestige * 50 })}</span>` : ''}</div>
       <h1 class="era-title" style="font-size:${Math.min(34, Math.max(20, 300 / L(era.title).length)).toFixed(1)}px">${esc(L(era.title))}</h1></div>
     <button type="button" class="bh-prog" data-action="open-tree" aria-label="${t('conquered_of', { a: pr.done, b: pr.total })}. ${t('open_tree')}">
       <span class="bh-n">${t('conquered_of', { a: pr.done, b: pr.total })}</span>
@@ -847,15 +848,17 @@ document.addEventListener('click', (e) => {
   hpTap = null; e.stopPropagation(); e.preventDefault();
 }, true);
 const stagePoint = (x, y) => { const r = $('#stage')?.getBoundingClientRect() || { left: 0, top: 0 }; return { x: r.left + x, y: r.top + y }; };
-let hpWait = 18 + Math.random() * 10; // sekunder på basen til neste påfunn
+let hpWait = 18 + Math.random() * 10; // sekunder til neste påfunn. Tiden går også i de andre fanene, så det gjerne skjer noe når man kommer hjem
+let modalGone = 0; // når det siste vinduet ble lukket
 function runHappen(dt) {
   const calm = tab === 'base' && !modalCount && !document.hidden && !$('.battle');
   if (calm) sky.tick(dt);
   runRaid(dt, calm);
-  if (!NOAUTO) pets.tick(dt, calm && !happen.active() && !raidOn && !town.sel && S.tut >= 5);
+  if (!NOAUTO) pets.tick(dt, calm && !happen.active() && !raidOn && !town.sel && S.tut >= 5 && performance.now() - modalGone > 5e3); // ikke rett etter et annet vindu
   if (happen.active()) { if (calm) happen.tick(dt); else { happen.stop(); hpWait = Math.max(hpWait, 14); } return; }
-  if (!calm || NOAUTO || S.tut < 5 || reducedMotion() || raidOn) return;
+  if (NOAUTO || S.tut < 5 || reducedMotion() || raidOn || document.hidden) return;
   hpWait -= dt;
+  if (!calm) { hpWait = Math.max(hpWait, 1.2); return; } // et øyeblikk til å se seg om først
   if (hpWait > 0) return;
   hpWait = 48 + Math.random() * 34;
   happen.start();
@@ -892,10 +895,19 @@ function showAlarm() {
   b.type = 'button'; b.className = 'raid-alarm'; b.dataset.action = 'raid-go';
   b.innerHTML = `<span class="ra-art">${RAID_ART.grunt(S.era)}</span><span class="ra-txt"><b>${raidTx(ERAS[S.era].space ? 'alarmSpace' : 'alarm')}</b><small>${raidTx('alarmSub')}</small></span><span class="ra-go">${raidTx('defend')}</span><i class="ra-bar"><i style="width:${(raidOn / RAID_ALARM) * 100}%"></i></i>`;
   w.appendChild(b);
+  toastsLow = false; lowToasts(true);
 }
-function endAlarm() { raidOn = 0; $('.raid-alarm')?.remove(); refreshCannon(); }
+// Beskjedene legger seg under alarmen så lenge den vises (den stikker 30 px ned i byen, se raid.css)
+let toastsLow = false;
+function lowToasts(on) {
+  if (on === toastsLow) return;
+  const a = on && $('.raid-alarm'); toastsLow = !!a;
+  $('#toasts').style.top = a ? Math.round(a.parentElement.getBoundingClientRect().top - $('#app').getBoundingClientRect().top + 39) + 'px' : '';
+}
+function endAlarm() { raidOn = 0; $('.raid-alarm')?.remove(); lowToasts(false); refreshCannon(); }
 function runRaid(dt, calm) {
   if (raidOn) {
+    lowToasts(calm);
     if (!calm) return;
     raidOn -= dt;
     const i = $('.ra-bar i'); if (i) i.style.width = Math.max(0, (raidOn / RAID_ALARM) * 100) + '%'; else showAlarm();
@@ -904,7 +916,7 @@ function runRaid(dt, calm) {
   }
   if (NOAUTO || !raidOpen() || document.hidden || $('.battle')) return;
   raidWait -= dt;
-  if (raidWait > 0 || !calm || happen.active() || EV.currentEvent(S) || town.sel) return;
+  if (raidWait > 0 || !calm || happen.active() || town.sel || (EV.currentEvent(S) && Date.now() - S.ev.cur.at < 30e3)) return; // ikke to nye ting på én gang
   raidWait = 380 + Math.random() * 120;
   refreshCannon(); raidAlarm();
 }
@@ -1337,20 +1349,21 @@ function paperNews() {
 
 // ---------------- NYTT I SPILLET ----------------
 // Vises én gang for dem som har spilt før. Øk NOTE_ID når det kommer noe stort nytt.
-const NOTE_ID = 1, NOTE_GEMS = 50;
+const NOTE_ID = 2, NOTE_GEMS = 50;
 const noteDue = () => (S.flags.note || 0) < NOTE_ID && S.tut >= 5;
 function showNote(then) {
   G.checkTrophies(S); // trofeene man alt har gjort seg fortjent til, telles med her i stedet for å regne ned etterpå
-  const won = Object.keys(S.trophies).length;
+  const won = S.flags.note ? 0 : Object.keys(S.trophies).length, ready = PT.petReady(S).length;
   const row = (art, k, extra = '') => `<div class="note-row"><span class="note-art">${art}</span><span><b>${t('note_' + k)}</b><small>${t('note_' + k + '_p')}${extra}</small></span></div>`;
-  openModal(`<h2 class="big-title">${t('note_title')}</h2>
-    <p class="note-intro">${esc(t('note_intro', { v: S.name }))}${S.flags.rebased ? ' ' + t('note_rebased') : ''}</p>
+  const panel = panelSVG({ w: 3, bg: ['burst', '#ffd23f', '#ffb100'], art: [['face', 'happy', 88, 172, 158]] }, getLang()); // generalen din i ei rute
+  openModal(`${COMIC_DEFS}<h2 class="big-title">${t('note_title')}</h2>
+    <p class="note-intro">${esc(t('note_intro', { v: S.name }))}${S.flags.rebased && !S.flags.note ? ' ' + t('note_rebased') : ''}${won ? ' ' + (won === 1 ? t('note_won_1') : t('note_won', { n: won })) : ''}</p>
     <div class="note-list">
-      ${row(A.buildingArt('cow'), 'town')}
-      ${row(bossArt('goose'), 'boss')}
-      ${row(A.unitArt('tank', 'me'), 'battle')}
-      ${row(trophyArt(G.TROPHY_BY_ID.boss_goose), 'goals', won ? ` <i>${won === 1 ? t('note_won_1') : t('note_won', { n: won })}</i>` : '')}
-      ${row(paperBoxSVG(true), 'music')}
+      ${row(HP_ART.ufo(), 'life')}
+      ${row(RAID_ART.grunt(0), 'raid')}
+      ${row(petArt('goose', 1), 'pets', ready ? ` <i>${t('note_pets_n', { n: ready })}</i>` : '')}
+      ${row(twistIcon('monkey'), 'twist')}
+      ${row(`<span class="note-cx">${panel}</span>`, 'comic')}
     </div>
     <button type="button" class="btn btn-gold big" data-action="note-ok">${ico('gem')} ${t('note_btn', { n: NOTE_GEMS })}</button>`, 'note-modal', then);
   persist();
@@ -2959,7 +2972,7 @@ function closeModal(el) {
   const m = el ? el.closest('.modal-back') : $$('.modal-back').pop();
   if (!m) return;
   m.remove();
-  modalCount = Math.max(0, modalCount - 1);
+  modalCount = Math.max(0, modalCount - 1); modalGone = performance.now();
   m._onClose && m._onClose();
   updateTutorial();
 }
@@ -4006,7 +4019,7 @@ const DEV_SOUNDS = [
   ['Kasser', ['crateShake', 'crateOpen', 'reveal:0', 'reveal:1', 'reveal:2', 'reveal:3', 'reveal:4', 'equip', 'swish', 'crate']],
   ['Basen', ['tap', 'crit', 'crit:mega', 'comboUp:2', 'talk:drip', 'talk:buckeye', 'talk:zorgon', 'citizen:goose', 'citizen:robot', 'citizen:alien', 'citizen:kid', 'citizen:granny', 'citizen:farmer', 'citizen:chef', 'citizen:soldier', 'citizen:mayor', 'citizen:scientist', 'event', 'good', 'bad', 'daily', 'drop', 'powerup', 'expire', 'bubble:1', 'build', 'rankUp', 'paper', 'buyTick:1', 'buyTick:20', 'goalReady', 'goalClaim', 'trophy']],
   ['Påfunn', ['ufo', 'zap', 'crash', 'thief', 'ouch', 'honk', 'fire', 'splash', 'psss', 'raspberry', 'thud', 'moleUp', 'bonk', 'catch', 'win', 'lose'].map((k) => 'hap:' + k)],
-  ['Grensesnitt', ['click', 'tab', 'pop', 'whoosh', 'buy', 'recruit', 'coin', 'nope', 'milestone', 'warn']],
+  ['Grensesnitt', ['click', 'tab', 'pop', 'whoosh', 'page', 'buy', 'recruit', 'coin', 'nope', 'milestone', 'warn']],
 ];
 const soundLabel = (k) => { const [a, b] = k.split(':'); return a === 'gun' ? (b === 'foe' ? 'Fiende' : L(UNIT_BY_ID[b].name)) : b ? `${a} ${b}` : a; };
 function playSound(k) {
@@ -4895,7 +4908,7 @@ function boot(hotData) {
       era: (e) => { for (let i = 0; i < e; i++) regionsOfEra(i).forEach((r) => { S.conquered[r.id] = true; }); S.era = e; S.tut = 9; applyTheme(); viewBox = null; selected = null; renderTab(); updateTutorial(); },
       offline: (secs) => { S.lastSeen = Date.now() - secs * 1000; checkOffline(); },
       crate: () => { nextCrate = 0; },
-      happen: (id, speed) => happen.start(id, speed),
+      happen: (id, speed) => { if (id === 'wait') hpWait = speed; else happen.start(id, speed); },
       happening: () => happen.info(),
       sky: (id) => { if (id === 'rain' || id === 'snow') sky.setWet(id, 40); else if (id === 'bow') sky.bow(); else if (id === 'dry') sky.setWet(''); else if (id) sky.set(id); return [sky.phase(), sky.wet()]; },
       gems: (n) => { S.gems += n; updateHUD(); },
@@ -4924,7 +4937,7 @@ function boot(hotData) {
         if (cmd === 'give') { PT.adopt(S, a); if (b) S.pets[a].l = b; if (tab === 'base') renderTab(); } else if (cmd === 'treats') { S.treats = a; pets.refresh(); } else if (cmd === 'ready') return PT.petReady(S).map((p) => p.id); else if (cmd === 'welcome') pets.welcome(PT.petReady(S)); else if (cmd === 'open') pets.open(); else if (cmd === 'tick') pets.tick(2, true);
         return { pets: S.pets, pet: S.pet, treats: S.treats };
       },
-      raid: (cmd, a, b) => { if (cmd === 'alarm') { refreshCannon(); raidAlarm(); } else if (cmd === 'go' || cmd === 'practice') startRaid(cmd === 'practice'); else if (cmd === 'left') return raidOn; else if (cmd === 'end') raidOn = 0.01; else if (raid && cmd) return raid[cmd]?.(a, b); return raid ? raid.info() : null; },
+      raid: (cmd, a, b) => { if (cmd === 'alarm') { refreshCannon(); raidAlarm(); } else if (cmd === 'go' || cmd === 'practice') startRaid(cmd === 'practice'); else if (cmd === 'left') return raidOn; else if (cmd === 'wait') raidWait = a; else if (cmd === 'end') raidOn = 0.01; else if (raid && cmd) return raid[cmd]?.(a, b); return raid ? raid.info() : null; },
       ownAll: () => { for (const k of C.SKINS) if (!k.prestige) S.skins.owned[k.id] = S.skins.owned[k.id] || 1; },
     };
     // teller hvilke lyder som spilles (for automatiske tester)

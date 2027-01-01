@@ -6,6 +6,7 @@
 .base-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 2px; }
 .bh-title { flex: 1; min-width: 0; }
 .bh-title .eyebrow { white-space: nowrap; }
+@media (max-width: 350px) { .bh-title .eyebrow { font-size: 10px; letter-spacing: 0.3px; } .era-title { font-size: 20px !important; letter-spacing: 0.3px; } } /* de aller smaleste telefonene */
 .era-title {
   margin: 3px 0 0;
   font-family: var(--font-display);
@@ -185,6 +186,7 @@ button.spot { cursor: pointer; }
 .tc-top { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
 .tc-top .tc-art { width: 66px; height: 66px; border-radius: 16px; }
 .tc-top { container-type: inline-size; }
+@media (max-width: 350px) { .tc-top { grid-template-columns: minmax(0, 1fr) auto; } .tc-top .tc-art { display: none; } }
 .tc-top h3 { font-size: min(23px, calc((100cqw - 178px) / (var(--n, 8) * 0.62))); }
 .tc-go { flex-direction: column; gap: 0; min-width: 88px; min-height: 62px; padding: 8px 10px 5px; font-size: 18px; line-height: 1.05; }
 .tc-go .ico { width: 24px; height: 24px; margin: 0; }
